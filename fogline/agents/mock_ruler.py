@@ -29,15 +29,19 @@ def make(config: Config, civ_id: str, seed: int) -> Decider:
         if tick % NOTE_EVERY == 0:
             orders.append({"kind": "set_note", "text": f"Tick {tick}: {observation['population']} people, "
                                                        f"food {observation['stocks']['food']}."})
+        greeted = list(scratch.get("greeted", []))
         for met in observation.get("met", []):
-            if met["name"] not in scratch.get("greeted", []):  # one greeting per people met
+            if met["name"] not in greeted:  # one greeting per people met
                 orders.append({"kind": "send_message", "to": met["name"],
                                "text": f"Greetings from {config.civ(civ_id).name}. We would trade."})
-                reply.setdefault("memory", dict(scratch))["greeted"] = scratch.get("greeted", []) + [met["name"]]
         draw = rng.stream(seed, "mock", tick, civ_id, "bad-order")
         if draw.randrange(10) == 0:
             orders.append(dict(BAD_ORDERS[draw.randrange(len(BAD_ORDERS))]))
         reply["actions"] = orders[:config.max_actions_per_turn]
+        # only greetings that survived the action cap count as sent
+        sent = [a["to"] for a in reply["actions"] if a.get("kind") == "send_message" and a["to"] not in greeted]
+        if sent:
+            reply.setdefault("memory", dict(scratch))["greeted"] = greeted + sent
         return reply
 
     return decide

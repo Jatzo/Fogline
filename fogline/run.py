@@ -12,7 +12,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from fogline import bots, engine, llm, pricing, prompts, snapshot, techs, units, worldgen
+from fogline import bots, engine, llm, phase4, pricing, prompts, snapshot, techs, units, worldgen
 from fogline.agents import mock_ruler
 from fogline.config import Config
 from fogline.state import state_hash
@@ -104,6 +104,19 @@ class Failing:
                                       f"last: {rows[-1]['raw']}")
 
 
+def _flags_that_differ(manifest: dict, config: Config) -> str:
+    """The command-line options whose values differ from the run that wrote the manifest, as the
+    flags that would set them back."""
+    wanted = []
+    if "events_enabled" in manifest and manifest["events_enabled"] != config.events_enabled:
+        wanted.append("--no-events" if not manifest["events_enabled"] else "without --no-events")
+    if "supply" in manifest and manifest["supply"] != config.supply_floor:
+        wanted.append(f"--supply {manifest['supply']}")
+    if "slice_pair" in manifest and tuple(manifest["slice_pair"]) != tuple(config.slice_pair):
+        wanted.append("--slice" if manifest["slice_pair"] else "without --slice")
+    return ", ".join(wanted)
+
+
 def rulers(config: Config, state: dict, bot: str, mode: str, llm_civs: list[str] | None,
            outputs: Path | None, out: Path | None,
            resumed: tuple[list[dict], int, int, str] | None = None,
@@ -127,10 +140,19 @@ def rulers(config: Config, state: dict, bot: str, mode: str, llm_civs: list[str]
             raise ValueError("--llm replay needs --outputs, the outputs.jsonl of the run to replay")
         recorded = outputs.parent / "manifest.json"
         if recorded.exists():
-            played = json.loads(recorded.read_text(encoding="ascii")).get("config_hash")
-            if played != config.config_hash():
+            manifest = json.loads(recorded.read_text(encoding="ascii"))
+            if manifest.get("config_hash") != config.config_hash():
+                flags = _flags_that_differ(manifest, config)
+                options = dataclasses.replace(config, events_enabled=manifest.get("events_enabled", config.events_enabled),
+                                              supply_floor=manifest.get("supply", config.supply_floor),
+                                              slice_pair=tuple(manifest.get("slice_pair", config.slice_pair)))
+                if flags and options.config_hash() == manifest.get("config_hash"):
+                    raise ValueError(f"these outputs were played with other options: {flags}")
+                # a resumed run was last proved, from tick 0, at the code it resumed with
+                commit = (manifest.get("resumed_code") or [manifest])[-1].get("git_commit")
                 raise ValueError("these outputs were played under other rules (the config hash differs); "
-                                 "replay them at the commit in their manifest")
+                                 f"replay them at commit {commit}" if commit else
+                                 "these outputs were played under other rules (the config hash differs)")
         adapter: llm.Adapter = llm.ReplayAdapter(llm.load_outputs(outputs))
     else:
         if mode == "live":
@@ -233,6 +255,9 @@ def play(config: Config, seed: int, ticks: int, bot: str = "builder", out: Path 
         if resumed:
             old = json.loads((out / "manifest.json").read_text(encoding="ascii"))
             manifest["resumed_at"] = old.get("resumed_at", []) + [resumed[1]]
+            # The commit the run started at stays; each resume adds the code it carried on with.
+            manifest["resumed_code"] = old.get("resumed_code", []) + [{k: manifest[k] for k in ("git_commit", "dirty")}]
+            manifest["git_commit"], manifest["dirty"] = old.get("git_commit"), old.get("dirty")
         (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="ascii")
         snapshot.save(state, out / "snap-00000.json.gz")
     failing = Failing() if mode == "live" else None
@@ -411,6 +436,8 @@ def main() -> None:
             models = tuple(m.strip() for m in args.models.split(",")) if args.models else ROSTER
             state, summary = play(config, args.seed, args.ticks, args.bot, args.out, mode=args.llm,
                                   llm_civs=llm_civs, outputs=args.outputs, models=models)
+    except FileNotFoundError as error:
+        parser.error(phase4.missing(error))
     except (FileExistsError, ValueError, llm.ReplayError, llm.LiveFailure, pricing.UnknownModel) as error:
         parser.error(str(error))
     _print(summary, state)

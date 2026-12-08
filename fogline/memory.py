@@ -53,19 +53,20 @@ def write(config: Config, state: dict, civ_id: str, kind: str, text: object, sou
     the met civ a journal entry concerns, if any."""
     if source not in SOURCES:
         raise NoteError(f"unknown source {source!r}")
-    if source == OWN and isinstance(text, str) and _copies_a_message(config, state, civ_id, text):
+    limits = {JOURNAL: config.journal_chars, STRATEGY: config.strategy_chars}
+    if kind not in limits:
+        raise NoteError(f"unknown memory kind {kind!r}")
+    if kind == STRATEGY and source != OWN:
+        raise NoteError("strategy notes are the civ's own; a foreign claim can't become one")
+    plain = _plain(text, limits[kind])  # the length check first: the copy check is slow on long text
+    if source == OWN and _copies_a_message(config, state, civ_id, plain):
         raise NoteError("an own note may not copy a received message; keep it as a quote")
     memory = state["civs"][civ_id]["memory"]
     if kind == JOURNAL:
-        entry = {"text": _plain(text, config.journal_chars), "source": source, "tick": tick, "step": step,
-                 "about": about}
+        entry = {"text": plain, "source": source, "tick": tick, "step": step, "about": about}
         memory[JOURNAL] = (memory[JOURNAL] + [entry])[-config.journal_entries:]
-    elif kind == STRATEGY:
-        if source != OWN:
-            raise NoteError("strategy notes are the civ's own; a foreign claim can't become one")
-        memory[STRATEGY] = {"text": _plain(text, config.strategy_chars), "tick": tick, "step": step}
     else:
-        raise NoteError(f"unknown memory kind {kind!r}")
+        memory[STRATEGY] = {"text": plain, "tick": tick, "step": step}
 
 
 def view(state: dict, civ_id: str) -> tuple[list[dict], str]:

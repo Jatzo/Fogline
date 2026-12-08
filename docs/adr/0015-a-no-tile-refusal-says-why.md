@@ -29,3 +29,6 @@ On the seed-1 trade run (`runs/p4-mix-s1-trade`) Saltreach built a mine and noth
 - The `build_failed ... no_tile` event, raised when a queued build later finds no tile, is still unexplained.
 - "Has room" runs the same placement as a real build, at the moment of refusal. Room can be gone by the time the ruler asks again.
 - Saying why doesn't make a ruler build something else. Whether Saltreach changes course is for the next run to show.
+
+## Changed after review (2026-12-08)
+A code review found the room sentence, the one a ruler most needs, came last and was cut off by the 200-character cap once a settlement had three or more nodes to describe. That is the Saltreach case this ADR was written for. The text is now built in the same order but budgeted from the end: the room sentence is kept whole (its list of names cut to "and N more"), and the node or ground lines take what is left, ending "And N more." The review also found "has no a free land tile", a sibling settlement's hint called bad ground, and "out of reach" or "no farmland in its land" said of land the default search doesn't cover. Those now read: whose land the tile is in, "outside the area searched when no tile is named", and "within N tiles of its centre". I didn't add "name its tile to build there" because it is advice.

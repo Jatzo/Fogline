@@ -26,7 +26,8 @@ def test_the_journal_keeps_the_newest_entries_up_to_its_cap(start):
     journal = state["civs"]["verdance"]["memory"]["journal"]
     assert len(journal) == CONFIG.journal_entries
     assert journal[0]["text"] == "note 3" and journal[-1] == {"text": f"note {CONFIG.journal_entries + 2}",
-                                                               "source": memory.OWN, "tick": 18, "step": "decide", "about": ""}
+                                                               "source": memory.OWN, "tick": CONFIG.journal_entries + 2,
+                                                               "step": "decide", "about": ""}
 
 
 @pytest.mark.parametrize("kind, text, source", [
@@ -90,7 +91,19 @@ def test_a_reflection_too_long_to_keep_is_refused_with_a_reason(start):
 
 
 def test_only_the_memory_module_writes_a_civs_memory():
-    # civ["memory"] or state["civs"][...]["memory"]; a reply's "memory" key is a bot's scratch, not this.
-    pattern = re.compile(r'civ\w*\["memory"\]|\["civs"\]\[[^\]]+\]\["memory"\]')
-    writers = sorted(p.name for p in (ROOT / "fogline").glob("*.py") if pattern.search(p.read_text(encoding="utf-8")))
+    # civ["memory"], civ.get("memory") or state["civs"][...]["memory"], in any module under fogline/;
+    # a reply's "memory" key is a bot's scratch, not this.
+    pattern = re.compile(r'(civ\w*|\["civs"\]\[[^\]]+\])(\["memory"\]|\.(get|setdefault|pop)\("memory")')
+    writers = sorted(p.name for p in (ROOT / "fogline").rglob("*.py") if pattern.search(p.read_text(encoding="utf-8")))
     assert writers == ["memory.py"]
+
+
+def test_an_over_long_note_is_refused_before_the_copy_check(start, monkeypatch):
+    """Review finding: the slow copy check ran on text the length limit would refuse anyway."""
+    state = copy.deepcopy(start)
+
+    def never(*args):
+        raise AssertionError("the copy check ran on an over-long note")
+    monkeypatch.setattr(memory, "_copies_a_message", never)
+    with pytest.raises(memory.NoteError, match="at most"):
+        memory.write(CONFIG, state, "verdance", memory.JOURNAL, "x" * (CONFIG.journal_chars + 1), memory.OWN, 0, "decide")

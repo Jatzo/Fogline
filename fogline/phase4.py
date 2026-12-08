@@ -83,10 +83,18 @@ def check(folder: Path) -> dict:
             "pair_divergence": pairs, "civs": civs, "passed": passed}
 
 
+def missing(error: FileNotFoundError) -> str:
+    """A missing run file in one line, for parser.error."""
+    return f"no such file: {error.filename}" if error.filename else str(error)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Check a finished run against the Phase 4 'done when'.")
     parser.add_argument("folder", type=Path)
-    result = check(parser.parse_args().folder)
+    try:
+        result = check(parser.parse_args().folder)
+    except FileNotFoundError as error:
+        parser.error(missing(error))
     print(json.dumps(result, indent=2, sort_keys=True))
     raise SystemExit(0 if all(result["passed"].values()) else 1)
 

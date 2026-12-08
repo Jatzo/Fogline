@@ -282,7 +282,10 @@ def main() -> None:
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, help="markdown file to write (default: print)")
     args = parser.parse_args()
-    text = pack([load(folder) for folder in args.folders])
+    try:
+        text = pack([load(folder) for folder in args.folders])
+    except FileNotFoundError as error:
+        parser.error(phase4.missing(error))
     if args.out:
         args.out.write_text(text, encoding="utf-8")
         print(f"wrote {args.out}")

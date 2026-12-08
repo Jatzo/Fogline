@@ -212,3 +212,29 @@ def test_a_hungry_civ_doesnt_abandon_a_caravan_on_the_road(start):
     assert caravan in state["units"] and state["units"][caravan]["cargo"]  # unfed, not disbanded
     _assert_conserved(state)
     _run_until_done(state, "o0")
+
+
+@pytest.mark.parametrize("blocked", ["both", "get"])
+def test_a_deal_with_no_road_is_refunded_on_both_sides(start, monkeypatch, blocked):
+    """Review finding: an unroutable leg got an empty path, so its cargo sat in transit and the offer
+    stayed moving for ever. Routes are now found before any goods move. With only the get side
+    blocked, the give side would have been loaded first under the old order."""
+    state = _pair(start)
+    before = {civ: dict(state["civs"][civ]["stocks"]) for civ in ("verdance", "saltreach")}
+    _offer(state, {"food": 100}, {"stone": 10})
+    actions.dispatch(CONFIG, state, "saltreach", {"kind": "respond_trade", "offer": "o0", "accept": True})
+    verdance_tiles = {s["tile"] for s in state["settlements"].values() if s["civ"] == "verdance"}
+    real = units.route
+    monkeypatch.setattr(units, "route", lambda config, st, a, b: None if blocked == "both" or b in verdance_tiles
+                        else real(config, st, a, b))
+    trade.step(CONFIG, state, state["tick"], None)
+    record = state["offers"]["o0"]
+    assert record["status"] == trade.UNROUTABLE
+    assert {civ: state["civs"][civ]["stocks"] for civ in before} == before
+    for side in ("give", "get"):
+        for uid in record["caravans"][side]:
+            unit = state["units"][uid]
+            assert not unit["reserved"] and not unit.get("cargo") and not unit.get("leg")
+    kinds = [e for e in state["events"] if "trade_unroutable" in str(e)]
+    assert len(kinds) == 2 and all("o0" in str(e) for e in kinds)  # names the offer, as delivered does
+    _assert_conserved(state)

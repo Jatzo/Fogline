@@ -12,15 +12,20 @@ TOWN_RUN_TICKS = 200
 REAL_RUN = subprocess.run
 
 
-@pytest.fixture(autouse=True)
-def no_live_calls(monkeypatch):
-    """No test may start `claude`: a live call spends the operator's plan usage (CLAUDE.md).
-    A test that fakes the subprocess sets its own stand-in after this one, which wins."""
-    def guarded(argv, *args, **kwargs):
-        if argv and "claude" in str(argv[0]).lower():
-            pytest.fail(f"a test tried to start a live call: {argv[0]}")
-        return REAL_RUN(argv, *args, **kwargs)
-    monkeypatch.setattr(subprocess, "run", guarded)
+def _guarded(argv, *args, **kwargs):
+    if argv and "claude" in str(argv[0]).lower():
+        pytest.fail(f"a test tried to start a live call: {argv[0]}")
+    return REAL_RUN(argv, *args, **kwargs)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_live_calls():
+    """No test or fixture may start `claude`: a live call spends the operator's plan usage (CLAUDE.md).
+    Session-scoped, so it is in place before the module and session fixtures that play runs. A test
+    that fakes the subprocess with its own monkeypatch wins for that test and is undone after it."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(subprocess, "run", _guarded)
+        yield
 
 
 @pytest.fixture(scope="session")

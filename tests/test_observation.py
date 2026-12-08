@@ -96,7 +96,11 @@ def _check(state, civ_id, seen, counts):
     text = json.dumps(seen).lower()
     for word in _foreign_words(state, civ_id):
         assert word not in text, (civ_id, word, seen["tick"])
-    assert str(state["map"]["size"]) not in json.dumps(seen["known"])  # no absolute tile leaks the size
+    # Tiles are shown relative to the civ's origin, so no absolute tile reaches the ruler; an origin at
+    # 0,0 would make the two the same and this check toothless.
+    assert state["civs"][civ_id]["origin"] != "0,0"
+    for shown in seen["settlements"]:
+        assert shown["tile"] == observation.relative(state, civ_id, state["settlements"][shown["id"]]["tile"])
 
     if seen["tick"] in PROBE_TICKS:
         counts["probes"] += 1

@@ -33,6 +33,13 @@ def test_a_shared_name_or_a_name_that_is_also_an_id_is_left_alone():
     assert llm.settlement_ids(_build("a-1"), tricky) == _build("a-1")
 
 
+def test_an_own_id_in_another_case_becomes_the_id():
+    """Review finding: "Saltreach-2" was passed through as written and refused as not own."""
+    assert llm.settlement_ids(_build("Saltreach-2"), OWN) == _build("saltreach-2")
+    tricky = {"settlements": [{"id": "a-0", "name": "A-1"}, {"id": "a-1", "name": "Hill"}]}
+    assert llm.settlement_ids(_build("A-1"), tricky) == _build("A-1")  # a name that is also an id: left alone
+
+
 def test_the_reply_it_was_given_is_not_changed():
     reply = _build("Tidewatch")
     llm.settlement_ids(reply, OWN)

@@ -1,7 +1,7 @@
 # 0013: Rulers may name their own settlements, read as ids in the live layer
 
 ## Decision
-Before the engine sees a ruler's reply, any action whose `settlement` is the name of one of the civ's own settlements ("Tidewatch") gets that settlement's id ("saltreach-2"). The match ignores case. Names come only from the civ's own observation. A name two of its settlements share, or a name that is also an id, is left as written. The swap lives in `llm.settlement_ids`, called by `make_ruler` for every live, mock and replayed ruler.
+Before the engine sees a ruler's reply, any action whose `settlement` is the name of one of the civ's own settlements ("Tidewatch") gets that settlement's id ("saltreach-2"). The match ignores case. Names come only from the civ's own observation. A name two of its settlements share, or a name that is also an id in any case, is left as written. An own id written in another case is matched to the id (2026-12-08). The swap lives in `llm.settlement_ids`, called by `make_ruler` for every live, mock and replayed ruler.
 
 ## Why
 None of the three mixed Phase 4 runs passed the 3-building-types check. Reading every stored build order showed about 370 refused as `not_own_settlement` because the ruler wrote the name where the engine wants the id (Saltreach on seed 1 tried Tidewatch 108 times). The observation lists both, and the refusal says only `not_own_settlement`, so rulers kept trying. Every model did it.

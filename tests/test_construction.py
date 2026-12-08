@@ -7,8 +7,9 @@ import pytest
 
 from fogline import actions, construction, engine, ledger, rules, techs, worldgen
 from fogline.config import Config
-from fogline.layout import STAGE_RADIUS, square
+from fogline.layout import STAGE_RADIUS, is_land, square
 from fogline.state import parse_tile_key, tile_key
+from test_engine import _assert_conserved
 
 CONFIG = dataclasses.replace(Config(), events_enabled=False)
 
@@ -78,7 +79,9 @@ def test_a_valid_tile_hint_is_used_and_a_bad_one_is_overridden(start):
     assert state["settlements"]["saltreach-0"]["buildings"][-1]["tile"] == hint
 
     state = _fresh(start)
-    outside = next(tile_key(x, y) for y in range(64) for x in range(64) if tile_key(x, y) not in state["territory"])
+    size = state["map"]["size"]
+    outside = next(tile_key(x, y) for y in range(size) for x in range(size)
+                   if tile_key(x, y) not in state["territory"] and is_land(state["map"], x, y))
     actions.build(CONFIG, state, "saltreach", "saltreach-0", "housing", outside)
     engine.tick(CONFIG, state)
     placed = state["settlements"]["saltreach-0"]["buildings"][-1]["tile"]
@@ -137,7 +140,7 @@ def test_a_node_within_reach_of_own_land_is_claimed_by_the_nearest_settlement(st
     building = "lumber_camp" if node["kind"] == "forest" else "mine"
     nx, ny = parse_tile_key(node["tile"])
     # Pretend the frontier has reached 3 tiles from the node.
-    frontier = tile_key(nx + 3 if nx + 3 < 64 else nx - 3, ny)
+    frontier = tile_key(nx + 3 if nx + 3 < state["map"]["size"] else nx - 3, ny)
     state["territory"].pop(frontier, None)
     state["territory"][frontier] = "dunerunners-0"
     assert actions.build(CONFIG, state, "dunerunners", "dunerunners-0", building, node["tile"]) is None
@@ -228,7 +231,7 @@ def test_irrigation_lets_farms_use_desert_by_a_river():
     pytest.skip("no desert tile beside a river on seeds 1 to 5")
 
 
-def _busy_civ(state):
+def _busy_civ(config, state):
     """A crude builder: always researching, and always building something when the queue is short."""
     now = state["tick"]
     for civ_id in sorted(state["civs"]):
@@ -236,11 +239,11 @@ def _busy_civ(state):
         if not civ["research"]["tech"]:
             options = techs.available(state, civ_id)
             if options:
-                actions.set_research(CONFIG, state, civ_id, options[0])
-        if len(civ["build_queue"]) < 2:
-            own = engine.settlements_of(state, civ_id)
+                actions.set_research(config, state, civ_id, options[0])
+        own = engine.settlements_of(state, civ_id)
+        if own and len(civ["build_queue"]) < 2:
             building = ("housing", "farm", "mine", "lumber_camp")[now % 4]
-            actions.build(CONFIG, state, civ_id, own[now % len(own)], building)
+            actions.build(config, state, civ_id, own[now % len(own)], building)
 
 
 @pytest.mark.parametrize("seed", [1, 2])
@@ -248,15 +251,8 @@ def test_conservation_holds_with_building_and_research_over_200_ticks(seed):
     config = Config()
     state = worldgen.generate(config, seed)
     for _ in range(200):
-        _busy_civ(state)
+        _busy_civ(config, state)
         engine.tick(config, state)
-    totals = state["ledger"]
-    for civ_id, civ in state["civs"].items():
-        for stock, value in civ["stocks"].items():
-            assert ledger.net_change(totals, civ_id, stock) == value, (civ_id, stock)
-    for settlement_id, settlement in state["settlements"].items():
-        assert ledger.net_change(totals, settlement_id, "pop") == settlement["pop"]
-    for node_id, node in state["nodes"].items():
-        assert ledger.net_change(totals, node_id, "node") == node["node"]
+    _assert_conserved(state)
     assert any(len(c["techs"]) > len(worldgen.STARTING_TECHS) for c in state["civs"].values())
     assert any(e["kind"] == "built" for e in state["events"])

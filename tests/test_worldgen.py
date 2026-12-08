@@ -1,5 +1,7 @@
 """Worldgen tests: the map meets docs/rules.md section 2 on many seeds, and is reproducible."""
 
+import random
+
 import pytest
 
 from fogline import ledger, worldgen
@@ -154,3 +156,12 @@ def test_the_sea_border_hides_the_edge_from_every_sight_and_every_order():
     radii = [spec["sight"] for spec in CONFIG.units.values()]
     radii += [CONFIG.settlement_sight, CONFIG.fortress_sight, CONFIG.scout_sight_pathfinding]
     assert CONFIG.sea_border >= max(radii) + CONFIG.order_margin
+
+
+@pytest.mark.parametrize("kind", ["luxury", "forest"])
+def test_no_free_land_for_a_node_rerolls_instead_of_crashing(kind):
+    """Review finding: an empty ring raised ValueError from randrange, not a reroll."""
+    state = worldgen.generate(Config(), 1)
+    capital = tuple(int(v) for v in state["settlements"]["saltreach-0"]["tile"].split(","))
+    with pytest.raises(worldgen._Reroll):
+        worldgen._pick_node_tile(state, random.Random(0), kind, capital, 5, 4)  # min past max: no tiles

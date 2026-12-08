@@ -138,3 +138,23 @@ process starts.
 **The fix.** After contact the schema explains caravans and reservation; own caravans show `reserved`; a caravan can be paid in stone when timber is short (ADR 0014).
 
 **Regression test.** `tests/test_trade_legible.py`: the pre-contact prompts and schema match their old hashes; the post-contact schema explains caravans; a caravan shows reserved while an offer holds it and free once refused; a civ with 19 timber pays 20 stone; a civ short of both can't afford one; before contact a caravan is still an unknown unit.
+
+## 2026-12-08: a civ's name glued to other letters got past the hearsay filter
+
+**What broke.** Nothing in a run yet, but the fog rule could break. The filter that turns an unmet civ's name into "a people you have not met" started its pattern with a word boundary. "theIronhold" or "_ironhold_" has no boundary before the name, so the name reached a civ that had never met Ironhold.
+
+**How I found it.** A whole-codebase review flagged the leading `\b`. I checked it against the pattern in `messages._hearsay`, then searched the stored outputs of all 13 finished runs for a civ name glued to a letter, digit or underscore: none. So no finished run leaked, and their replays don't change.
+
+**The fix.** The pattern also takes the letters, digits and underscores glued before the name, so the glued word is replaced as one. A met civ's name joined by a hyphen ("Ironhold-Frostmark") stays.
+
+**Regression test.** `test_a_name_glued_to_other_letters_is_still_hearsay` in `tests/test_messages.py` (four glued forms), and `test_words_that_hold_no_unmet_name_are_left_alone` for false hits.
+
+## 2026-12-08: an accepted deal with no road would hang for ever
+
+**What broke.** When a caravan had no path, the engine gave it an empty path instead of stopping. Its goods were already loaded, so they stayed in transit, the caravan stayed reserved and the offer stayed `moving` for ever. If only the receiving side had no road, the giving side had already set off.
+
+**How I found it.** The review flagged `or []` in `trade._route_leg`. Reading `trade.step` showed goods leave escrow for the cargo before the route is found, and the expiry refund only handles open offers. The offer check makes this rare (the capitals must be joined), so no run has hit it.
+
+**The fix.** Every caravan's route on both sides is found before anything moves. If one is missing, both sides are refunded through the escrow return, the caravans are freed and the offer becomes `unroutable`, with a `trade_unroutable` event to both civs.
+
+**Regression test.** `test_a_deal_with_no_road_is_refunded_on_both_sides` in `tests/test_trade.py`, with routing faked to fail on both sides and on the receiving side only, checking stocks, caravans and conservation.

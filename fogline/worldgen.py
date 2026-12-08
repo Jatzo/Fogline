@@ -310,6 +310,8 @@ def _pick_node_tile(state: dict, draw, kind: str, centre: tuple[int, int], ring_
     ring = [t for t in layout.square(centre, ring_max, world_map["size"])
             if ring_min <= max(abs(t[0] - centre[0]), abs(t[1] - centre[1]))
             and layout.is_land(world_map, *t) and tile_key(*t) not in taken]
+    if not ring:
+        raise _Reroll(f"no free land {ring_min} to {ring_max} tiles from {tile_key(*centre)} for a {kind} node")
     if kind == "luxury":
         return tile_key(*ring[draw.randrange(len(ring))])
     suitable = [t for t in ring if layout.biome_name(world_map, tile_key(*t)) in NODE_BIOMES[kind]]

@@ -243,11 +243,13 @@ def settlement_ids(reply: dict, observation: dict) -> dict:
     ("saltreach-2"), and the engine refused about 370 builds that way over three runs. Names come
     only from the observation, which lists the civ's own settlements and no one else's, so a
     foreign or made-up name passes through unchanged and the engine refuses it as before. A name two
-    own settlements share, or one that is also an id, is left alone: guessing would build in the
-    wrong place."""
+    own settlements share, or one that is also an id in any case, is left alone: guessing would build
+    in the wrong place. An own id written in another case ("Saltreach-2") becomes the id."""
     own = [s for s in observation.get("settlements") or [] if isinstance(s, dict)]
     ids = {s.get("id") for s in own}
-    lowered_ids = {str(i).lower() for i in ids}
+    lowered_ids: dict[str, list[str]] = {}
+    for i in ids:
+        lowered_ids.setdefault(str(i).lower(), []).append(i)
     by_name: dict[str, list[str]] = {}
     for s in own:
         if isinstance(s.get("name"), str):
@@ -258,8 +260,9 @@ def settlement_ids(reply: dict, observation: dict) -> dict:
     swapped = []
     for action in actions:
         target = action.get("settlement") if isinstance(action, dict) else None
-        if isinstance(target, str) and target not in ids and target.lower() not in lowered_ids:
-            matches = by_name.get(target.lower(), [])
+        if isinstance(target, str) and target not in ids:
+            as_id, as_name = lowered_ids.get(target.lower(), []), by_name.get(target.lower(), [])
+            matches = [] if as_id and as_name else as_id or as_name
             if len(matches) == 1:
                 action = {**action, "settlement": matches[0]}
         swapped.append(action)

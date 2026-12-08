@@ -143,8 +143,8 @@ def trade_notes(config: Config) -> dict[str, str]:
         "offer_trade": (f"Needs one free caravan of yours for every {load} goods you give ({2 * load} once you "
                         f"know Carts). Your goods go into escrow when you offer. {reserve}"),
         "respond_trade": (f"Answers an open offer made to you, by its id. Accepting needs one free caravan of yours "
-                          f"for every {load} goods you send back. {reserve} An offer already accepted or under way "
-                          "can't be answered again."),
+                          f"for every {load} goods you send back ({2 * load} once you know Carts). {reserve} "
+                          "An offer already accepted or under way can't be answered again."),
         "train_unit": (f"A caravan costs {_goods_text(caravan['cost'])}, or {_goods_text(caravan['alt_cost'])} "
                        f"when you can't pay that, and carries {load} goods."),
     }

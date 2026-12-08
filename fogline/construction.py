@@ -179,7 +179,7 @@ def why_no_tile(config: Config, state: dict, settlement_id: str, building: str, 
         own_land = owner is not None and state["settlements"][owner]["civ"] == civ_id
         if not own_land:
             parts.append(f"Tile {show(hint)} is not in your territory.")
-        elif building in EXTRACTION and owner != settlement_id:
+        elif owner != settlement_id:
             parts.append(f"Tile {show(hint)} is in {state['settlements'][owner]['name']}'s land, not {name}'s.")
         elif building not in EXTRACTION and not _in_footprint(settlement, hint):
             parts.append(f"Tile {show(hint)} is outside {name}'s footprint.")
@@ -187,25 +187,61 @@ def why_no_tile(config: Config, state: dict, settlement_id: str, building: str, 
             parts.append(f"Tile {show(hint)} already has a building.")
         else:
             parts.append(f"Tile {show(hint)} is not {_needs(config, building)}.")
+    reach = STAGE_RADIUS[settlement["stage"]] + config.claim_extra_radius
+    lines = []
     if building in NODE_BUILDINGS:
         nodes = sorted((node_id, node) for node_id, node in state["nodes"].items()
                        if node["kind"] in NODE_BUILDINGS[building]
                        and state["territory"].get(node["tile"]) == settlement_id)
         kinds = " or ".join(NODE_BUILDINGS[building])
         if not nodes:
-            parts.append(f"{name} has no {kinds} node in its land.")
+            lines.append(f"{name} has no {kinds} node in its land.")
         for _, node in nodes:
             why = [w for w, bad in (("used up", node["node"] <= 0), ("has a building", node["tile"] in taken)) if bad]
-            parts.append(f"{name}'s {node['kind']} node at {show(node['tile'])}: {', '.join(why) or 'out of reach'}.")
-    else:
-        parts.append(f"{name} has no {_needs(config, building)} in its land.")
+            lines.append(f"{name}'s {node['kind']} node at {show(node['tile'])}: "
+                         f"{', '.join(why) or 'outside the area searched when no tile is named'}.")
+    elif building in EXTRACTION:  # farm and pasture: place() searches its own land within `reach` of the centre
+        ground = "free farmland" if building == "farm" else _needs(config, building).removeprefix("a ")
+        lines.append(f"{name} has no {ground} in its land within {reach} tiles of its centre.")
+    else:  # _needs already says "inside its footprint"
+        lines.append(f"{name} has no {_needs(config, building).removeprefix('a ')}.")
     others = [state["settlements"][sid]["name"] for sid in sorted(state["settlements"])
               if sid != settlement_id and state["settlements"][sid]["civ"] == civ_id
               and place(config, state, sid, building, None) is not None]
-    parts.append(f"Your settlements with room for a {building}: {', '.join(others)}." if others
-                 else f"None of your settlements has room for a {building}.")
-    text = " ".join(parts)
+    head = " ".join(parts)
+    room = _room_sentence(building, others, MAX_NO_TILE_CHARS - len(head) - 1)
+    budget = MAX_NO_TILE_CHARS - len(head) - len(room) - 2
+    middle = _fit(lines, budget)
+    text = " ".join(p for p in (head, middle, room) if p)
     return text if len(text) <= MAX_NO_TILE_CHARS else text[:MAX_NO_TILE_CHARS - 3] + "..."
+
+
+def _room_sentence(building: str, names: list[str], budget: int) -> str:
+    """Which of the civ's settlements have room, naming as many as fit in `budget` characters."""
+    if not names:
+        return f"None of your settlements has room for a {building}."
+    for shown in range(len(names), 0, -1):
+        rest = len(names) - shown
+        listed = ", ".join(names[:shown]) + (f" and {rest} more" if rest else "")
+        sentence = f"Your settlements with room for a {building}: {listed}."
+        if len(sentence) <= budget:
+            return sentence
+    return f"{len(names)} of your settlements have room for a {building}."
+
+
+def _fit(lines: list[str], budget: int) -> str:
+    """As many whole lines as fit in `budget` characters, then "And N more." for the rest. A first line
+    too long on its own is cut with "...", so the refusal still says what is wrong."""
+    kept: list[str] = []
+    for index, line in enumerate(lines):
+        rest = len(lines) - index - 1
+        tail = f" And {rest} more." if rest else ""
+        if len(" ".join(kept + [line]) + tail) > budget:
+            if kept:
+                return " ".join(kept + [f"And {len(lines) - len(kept)} more."])
+            return line[:max(budget - 3, 0)] + "..." if budget > 3 else ""
+        kept.append(line)
+    return " ".join(kept)
 
 
 def queue_cost(config: Config, building: str, mode: str) -> dict[str, int]:

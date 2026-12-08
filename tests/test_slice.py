@@ -22,6 +22,8 @@ def test_the_slice_pair_meets_within_eight_ticks_whatever_its_rulers_do(seed):
 
 
 def test_a_normal_world_is_untouched_by_the_slice_option():
+    no_slice = dataclasses.replace(Config(), slice_pair=())
+    assert state_hash(worldgen.generate(Config(), 1)) == state_hash(worldgen.generate(no_slice, 1))
     assert state_hash(worldgen.generate(Config(), 1)) != state_hash(worldgen.generate(CONFIG, 1))
     assert worldgen.generate(Config(), 1)["civs"]["verdance"]["met"] == {}
 

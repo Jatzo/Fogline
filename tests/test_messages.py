@@ -158,3 +158,24 @@ def test_unwrap_returns_the_body_and_leaves_other_shapes_alone():
     assert messages.unwrap("plain words") == "plain words"
     mismatched = messages.wrap("0a1b2c", body).replace("[[end 0a1b2c]]", "[[end ffffff]]")
     assert messages.unwrap(mismatched) == mismatched
+
+
+@pytest.mark.parametrize("word", ["theFrostmark", "_frostmark_", "allyFROSTMARKers", "frostmark's"])
+def test_a_name_glued_to_other_letters_is_still_hearsay(start, word):
+    """Review finding: the leading word boundary let "theFrostmark" and "_frostmark_" through."""
+    text, found = messages._hearsay(CONFIG, start, "verdance", f"Beware {word} by the river.")
+    assert found and "frostmark" not in text.lower()
+    assert text == f"Beware {messages.UNMET} by the river."
+
+
+def test_a_met_name_joined_to_an_unmet_one_is_kept(start):
+    """Only the word run holding the unmet name goes: a met civ's name hyphened to it stays."""
+    state = copy.deepcopy(start)
+    _meet(state, "verdance", "ironhold")
+    text, found = messages._hearsay(CONFIG, state, "verdance", "the Ironhold-Frostmark pact")
+    assert found and text == f"the Ironhold-{messages.UNMET} pact"
+
+
+def test_words_that_hold_no_unmet_name_are_left_alone(start):
+    text = "Bring frost, marks of trade and iron to the hold; salt reaches far."
+    assert messages._hearsay(CONFIG, start, "verdance", text) == (text, False)

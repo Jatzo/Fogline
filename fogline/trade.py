@@ -16,6 +16,7 @@ from fogline.state import parse_tile_key, record_event
 
 BLUEPRINT = "blueprint:"
 OPEN, ACCEPTED, MOVING, DONE, EXPIRED, REJECTED = "open", "accepted", "moving", "done", "expired", "rejected"
+UNROUTABLE = "unroutable"
 LIVE = (OPEN, ACCEPTED, MOVING)
 
 
@@ -127,19 +128,22 @@ def _nearest(state: dict, civ_id: str, tile: str) -> str:
     return state["settlements"][own[0][1]]["tile"]
 
 
-def _route_leg(config: Config, state: dict, unit: dict, sender: str, receiver: str) -> tuple[list[str], str]:
+def _route_leg(config: Config, state: dict, unit: dict, sender: str, receiver: str) -> tuple[list[str], str] | None:
     """Home first if the caravan isn't at a settlement of its own, then to the receiver's nearest
-    settlement (rules 21). On the true map: a caravan's path isn't a ruler's guess."""
+    settlement (rules 21). On the true map: a caravan's path isn't a ruler's guess. None when either
+    leg has no path."""
     from fogline import units  # units imports nothing from here; kept local to keep the module light
     start = unit["tile"]
     own_tiles = {s["tile"] for s in state["settlements"].values() if s["civ"] == sender}
     home = start if start in own_tiles else _nearest(state, sender, start)
-    first = units.route(config, state, start, home) or [] if home != start else []
+    first = units.route(config, state, start, home) if home != start else []
     destination = _nearest(state, receiver, home)
     second = units.route(config, state, home, destination)
-    if second is None:  # the capitals are joined (checked when offered); go capital to capital
-        second = units.route(config, state, home, state["settlements"][f"{receiver}-0"]["tile"]) or []
+    if second is None:  # the capitals were joined when offered; go capital to capital
         destination = state["settlements"][f"{receiver}-0"]["tile"]
+        second = units.route(config, state, home, destination)
+    if first is None or second is None:
+        return None
     return first + second, destination
 
 
@@ -155,15 +159,25 @@ def step(config: Config, state: dict, now: int, log: list | None) -> None:
             record["status"] = EXPIRED
             record_event(state, now, "offer_expired", record["from"], record["to"])
         elif record["status"] == ACCEPTED:
-            for side, sender, receiver in (("give", record["from"], record["to"]), ("get", record["to"], record["from"])):
-                _load(config, state, log, record, side, sender, receiver)
+            sides = (("give", record["from"], record["to"]), ("get", record["to"], record["from"]))
+            routes = {uid: _route_leg(config, state, state["units"][uid], sender, receiver)
+                      for side, sender, receiver in sides for uid in record["caravans"][side]}
+            if any(route is None for route in routes.values()):  # nothing has moved yet: refund both sides
+                for side, sender, _ in sides:
+                    _unescrow(state, log, sender, record, side)
+                record["status"] = UNROUTABLE
+                record_event(state, now, "trade_unroutable", record["from"], f"{record['to']} {record['id']}")
+                record_event(state, now, "trade_unroutable", record["to"], f"{record['from']} {record['id']}")
+                continue
+            for side, sender, receiver in sides:
+                _load(state, log, record, side, receiver, routes, capacity(config, state, sender))
             record["status"] = MOVING
 
 
-def _load(config: Config, state: dict, log: list | None, record: dict, side: str, sender: str, receiver: str) -> None:
+def _load(state: dict, log: list | None, record: dict, side: str, receiver: str,
+          routes: dict[str, tuple[list[str], str]], room: int) -> None:
     caravans = record["caravans"][side]
     held, owner = record["escrow"][side], f"offer-{record['id']}-{side}"
-    room = capacity(config, state, sender)
     loads = {uid: {} for uid in caravans}
     goods = sorted(record[side].items())
     for uid in caravans:  # fill each caravan in turn
@@ -181,7 +195,7 @@ def _load(config: Config, state: dict, log: list | None, record: dict, side: str
             if not good.startswith(BLUEPRINT):
                 ledger.apply(held, state["ledger"], log, owner, good, -amount, Rule.LOADED, state["tick"])
                 ledger.apply(unit["cargo"], state["ledger"], log, uid, good, amount, Rule.LOADED, state["tick"])
-        path, destination = _route_leg(config, state, unit, sender, receiver)
+        path, destination = routes[uid]
         unit["path"], unit["target"], unit["idle_since"] = path, destination, -1
         unit["leg"] = {"offer": record["id"], "side": side, "to": receiver, "at": destination, "blueprints": blueprints}
 

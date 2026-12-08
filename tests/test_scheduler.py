@@ -16,32 +16,35 @@ CONFIG = Config()
 
 
 def test_replies_come_back_in_civ_order_whatever_order_they_finish():
-    finished = []
+    finished, done = [], {civ: threading.Event() for civ in "abcd"}
 
-    def call(civ, delay):
+    def call(civ, after):
         def go():
-            time.sleep(delay)
+            if after:  # finish only once the later civ has: d, then c, b and a
+                assert done[after].wait(timeout=10)
             finished.append(civ)
+            done[civ].set()
             return civ.upper()
         return go
 
-    calls = {"a": call("a", 0.15), "b": call("b", 0.10), "c": call("c", 0.05), "d": call("d", 0.0)}
+    calls = {"a": call("a", "b"), "b": call("b", "c"), "c": call("c", "d"), "d": call("d", None)}
     assert list(scheduler.call_all(calls, cap=4).items()) == [("a", "A"), ("b", "B"), ("c", "C"), ("d", "D")]
     assert finished == ["d", "c", "b", "a"]
 
 
 def test_no_more_than_the_cap_run_at_once():
     lock, live, peak = threading.Lock(), [0], [0]
+    together = threading.Barrier(3, timeout=10)  # three must be running at once to pass
 
     def call():
         with lock:
             live[0] += 1
             peak[0] = max(peak[0], live[0])
-        time.sleep(0.05)
+        together.wait()
         with lock:
             live[0] -= 1
 
-    scheduler.call_all({f"c{n}": call for n in range(8)}, cap=3)
+    scheduler.call_all({f"c{n}": call for n in range(9)}, cap=3)
     assert peak[0] == 3
 
 

@@ -2,7 +2,9 @@
 one: both go through the same recorder and the same text path, and the mock ruler keeps no state
 of its own, so a resumed mock run must reach exactly the world an unbroken one does."""
 
+import dataclasses
 import json
+import re
 import shutil
 
 import pytest
@@ -101,8 +103,21 @@ def test_a_manifest_records_the_code_it_ran_at(tmp_path):
     out = tmp_path / "run"
     run.play(Config(), 1, 2, out=out)
     manifest = json.loads((out / "manifest.json").read_text(encoding="ascii"))
-    assert manifest["git_commit"] and len(manifest["git_commit"]) == 40
-    assert isinstance(manifest["dirty"], bool)
+    # None when git can't say (no .git, as in an sdist); else a SHA-1 or SHA-256 commit
+    assert manifest["git_commit"] is None or re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", manifest["git_commit"])
+    assert manifest["dirty"] is None or isinstance(manifest["dirty"], bool)
+
+
+def test_a_resumed_run_keeps_the_commit_it_started_at(whole, tmp_path):
+    """Review finding: resume rewrote git_commit with the code it resumed at."""
+    out = _stopped_copy(whole[0], tmp_path, keep_through=13)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="ascii"))
+    manifest["git_commit"], manifest["dirty"] = "a" * 40, False
+    (out / "manifest.json").write_text(json.dumps(manifest), encoding="ascii")
+    run.resume(out)
+    after = json.loads((out / "manifest.json").read_text(encoding="ascii"))
+    assert (after["git_commit"], after["dirty"]) == ("a" * 40, False)
+    assert after["resumed_code"] == [run.code_version()]
 
 
 def test_a_replay_refuses_outputs_played_under_other_rules(tmp_path):
@@ -112,4 +127,13 @@ def test_a_replay_refuses_outputs_played_under_other_rules(tmp_path):
     manifest["config_hash"] = "older rules"
     (out / "manifest.json").write_text(json.dumps(manifest), encoding="ascii")
     with pytest.raises(ValueError, match="other rules"):
+        run.play(Config(), 1, 4, mode="replay", llm_civs=["verdance"], outputs=out / "outputs.jsonl")
+
+
+def test_a_replay_with_other_options_names_the_flags(tmp_path):
+    """Review finding: replaying a --no-events run without --no-events was blamed on the commit."""
+    out = tmp_path / "run"
+    quiet = dataclasses.replace(Config(), events_enabled=False, supply_floor=500)
+    run.play(quiet, 1, 4, out=out, mode="mock", llm_civs=["verdance"])
+    with pytest.raises(ValueError, match="other options: --no-events, --supply 500"):
         run.play(Config(), 1, 4, mode="replay", llm_civs=["verdance"], outputs=out / "outputs.jsonl")

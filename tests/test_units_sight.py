@@ -28,8 +28,9 @@ def _lonely_tile(state, distance=7):
     """Unclaimed land at least `distance` from every settlement and unit."""
     taken = [parse_tile_key(s["tile"]) for s in state["settlements"].values()]
     taken += [parse_tile_key(u["tile"]) for u in state["units"].values()]
-    for y in range(8, 56):
-        for x in range(8, 56):
+    size = state["map"]["size"]
+    for y in range(8, size - 8):
+        for x in range(8, size - 8):
             if (is_land(state["map"], x, y) and tile_key(x, y) not in state["territory"]
                     and all(max(abs(x - a), abs(y - b)) >= distance for a, b in taken)):
                 return tile_key(x, y)
@@ -170,7 +171,8 @@ def test_move_unit_reason_codes(start):
     assert move(CONFIG, state, "verdance", "nobody", known[0]) == "unknown_unit"
     # A real foreign id must answer like a made-up one, or the reply names a civ before contact.
     assert move(CONFIG, state, "verdance", "ironhold-u0", known[0]) == "unknown_unit"
-    far = next(tile_key(x, y) for y in range(72) for x in range(72)
+    size = state["map"]["size"]
+    far = next(tile_key(x, y) for y in range(size) for x in range(size)
                if not sight.near_known(state, "verdance", tile_key(x, y), CONFIG.order_margin))
     assert move(CONFIG, state, "verdance", "verdance-u0", far) == "unknown_ground"
     actions.train_unit(CONFIG, state, "verdance", "verdance-0", "scout")
