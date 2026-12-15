@@ -2,7 +2,7 @@
 
 Every draw site asks for a fresh stream keyed by (run seed, system, tick, civ, purpose).
 No stream carries state from one draw site to the next, so a change in one civ's actions
-can never shift the numbers another civ or another system draws (PLAN.md section 11).
+can never shift the numbers another civ or another system draws (PLAN section 11).
 
 Only randrange, randint, choice and shuffle on integers are used: these are built on
 getrandbits and have been stable across CPython versions. random() returns floats and is not used.

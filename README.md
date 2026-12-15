@@ -10,7 +10,8 @@ The first full live run: seed 3, 400 ticks (100 in-world years), sped up to one 
 
 - **The run:** 1,404 ruler calls, one of which failed. At list prices it would have cost $36.99 (Opus $20.95, Sonnet $12.64, Haiku $3.41). It ran on my Claude plan, so nothing was billed.
 - **The check after it:** the run reached its last tick, and the civs acted differently from one another (divergence 0.1008, threshold 0.05). It failed the building check: only one civ built three or more kinds of building.
-- **What I would not trust yet:** this is one seed, with each model playing one culture, so nothing here separates a model's habits from a culture's. That needs seeds 1 and 2, where the roster rotates.
+- **Seeds 1 and 2:** both have since finished, with the same result. They reached the last tick and passed the divergence check (0.0912 and 0.1776), but failed the building check, so all three seeds fail it. On seed 2 one civ, Ironhold, never met another.
+- **What I would not trust yet:** within one seed each model plays only one or two cultures, so a single run can't separate a model's habits from a culture's. The three seeds rotate the roster and the [pooled numbers](research/model-behaviour-evidence-draft.md) are published, but I have not drawn conclusions from them yet.
 
 ## Watching and recording
 
@@ -26,4 +27,6 @@ pip install -e ".[viewer,record]"
 python -m fogline.viewer.timelapse runs/<name> --out docs/media/<name>
 ```
 
-`PLAN.md` is the design, `docs/rules.md` the rules as built, `docs/adr/` the decisions and `docs/debug-log.md` what broke and how I found it.
+`docs/rules.md` is the rules as built, `docs/adr/` the decisions and `docs/debug-log.md` what broke and how I found it.
+
+Comments and docs that cite "PLAN section N" mean my design plan. It is a working file, so it is no longer kept in the repo. The last version is [in the Git history](https://github.com/Jatzo/Fogline/blob/5ec510a/PLAN.md).

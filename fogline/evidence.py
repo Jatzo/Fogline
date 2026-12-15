@@ -2,7 +2,7 @@
 python -m fogline.evidence runs/p4-mix-s1 runs/p4-mix-s2 runs/p4-mix-s3 --out research/<name>.md
 
 Numbers, tables and short excerpts of the rulers' own strategy text, picked by a fixed rule; no
-conclusions (CLAUDE.md: the narrative is the operator's). Every row names the civ and its model
+conclusions (the narrative is the operator's). Every row names the civ and its model
 together, because within one seed a model's effect and a culture's can't be told apart. It reads
 the folders and changes nothing; it reads snapshots, the ground truth, on purpose: this is the
 operator's analysis, and nothing it writes reaches a ruler.

@@ -6,7 +6,7 @@ The tree-pace test (rules 14) and the town test (rules 15.2) run the builder bot
 ## Why
 The rules asked one scripted, non-trading bot to do three things that can't all happen. It had to run out of its critical stock at tick 60 to 80 and decline (4.7), finish the tree by tick 300 to 400 (14), and grow an outpost to town by tick 200 (15.2). I measured why the last two failed. In isolation every civ's timber nets to about zero by tick 40, including civs not listed as short of it. On seed 1 Ironhold makes 7.7 timber a tick, burns 3.9 as fuel and pays 3.7 in upkeep arrears. The library and workshop then become ruins, scholars drop to 0, and research stops at tick 100 for every civ. Raising tech costs or lowering them changes nothing while the scholars are gone.
 
-PLAN.md ties tree pace to a "well-run" civ, and in this game a well-run civ trades. Trade arrives in Phase 3, so until then the supply stands in for it.
+My design plan ties tree pace to a "well-run" civ, and in this game a well-run civ trades. Trade arrives in Phase 3, so until then the supply stands in for it.
 
 ## Not chosen
 - **Make isolation sustain research.** Let the library and workshop join the buildings that never become ruins, and take timber off tech costs. Easy, but it weakens the hard scarcity in 4.7, which is the pressure the whole experiment is about.

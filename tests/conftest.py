@@ -20,7 +20,7 @@ def _guarded(argv, *args, **kwargs):
 
 @pytest.fixture(scope="session", autouse=True)
 def no_live_calls():
-    """No test or fixture may start `claude`: a live call spends the operator's plan usage (CLAUDE.md).
+    """No test or fixture may start `claude`: a live call spends the operator's plan usage.
     Session-scoped, so it is in place before the module and session fixtures that play runs. A test
     that fakes the subprocess with its own monkeypatch wins for that test and is undone after it."""
     with pytest.MonkeyPatch.context() as patch:
