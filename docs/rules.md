@@ -440,3 +440,4 @@ Where the rules above leave a choice open, the engine does this (approved 2026-1
   - Run-outs on seeds 1 to 5: Dunerunners food at 61 to 94 and timber at 63 to 79, Frostmark stone at 67, Ironhold food at 46 to 84, Saltreach timber at 63 to 71, Verdance metal at 64 to 82. The test holds seed 1 only.
   - First contact by scripted scouts: median tick 42 on seeds 1 to 10 (23 to 61) and 40.5 on seeds 11 to 20 (17 to 81), which I hadn't used to choose the sites.
   - Frostmark is the isolated one: on 10 of 20 seeds it had met nobody by tick 150. Dunerunners missed on 1, Verdance on 1, Saltreach on 2 and Ironhold on none.
+  - The Phase 4 check on live seeds 1 to 3, played at commit abcb9bf: all three reached tick 400, divergence was 0.0791, 0.1295 and 0.1354, and all three failed on building types (4, 4 and 3 civs of 5 reached three kinds). Every civ met another, between ticks 11 and 69.
