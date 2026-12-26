@@ -421,7 +421,7 @@ def main() -> None:
                         help="carry on a stopped mock or live run in its own folder; other options are read "
                              "from its manifest")
     parser.add_argument("--slice", action="store_true",
-                        help="Phase 3b slice: Verdance and Saltreach start as neighbours and meet at once; "
+                        help="Phase 3b slice: Verdance and Saltreach's scouts start side by side, so they meet at once; "
                              "the other civs trade as scripted bots")
     args = parser.parse_args()
     config = dataclasses.replace(Config(), events_enabled=not args.no_events, supply_floor=args.supply,

@@ -23,13 +23,11 @@ from fogline.state import StateError, check_plain, record_event
 
 
 class Trigger(StrEnum):
-    """The whole wake list (PLAN section 10). The first five have no source until Phase 3 or 5."""
+    """The whole wake list (PLAN section 10)."""
 
     MESSAGE_RECEIVED = "message_received"
     OFFER_RECEIVED = "offer_received"
     OFFER_EXPIRING = "offer_expiring"
-    TREATY_PROPOSED = "treaty_proposed"
-    ATTACK = "attack"
     UNIT_ARRIVED = "unit_arrived"
     UNIT_IDLE = "unit_idle"
     BUILD_DONE = "build_done"
@@ -39,7 +37,7 @@ class Trigger(StrEnum):
     TECH_UNLOCKED = "tech_unlocked"
 
 
-ALWAYS_ON = frozenset({Trigger.ATTACK, Trigger.CONTACT, Trigger.TREATY_PROPOSED, Trigger.OFFER_EXPIRING})
+ALWAYS_ON = frozenset({Trigger.CONTACT, Trigger.OFFER_EXPIRING})
 
 # The triggers a ruler is told it can ask for (schema.json_schema). The others only make sense if
 # other peoples exist, so naming them before contact would tell a ruler it isn't alone. They are

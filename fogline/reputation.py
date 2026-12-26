@@ -1,8 +1,8 @@
 """What each civ thinks of each other civ (docs/rules.md section 11).
 
 Held per ordered pair: state["reputation"][a][b] is a's view of b, from -100 to 100. Every civ
-starts with the same view of b, set by b's temperament; acts move it (Phase 3 trade, Phase 5
-raids) and it drifts back towards the start. A ruler only ever sees the word, never the number.
+starts with the same view of b, set by b's temperament; trade moves
+it and it drifts back towards the start. A ruler only ever sees the word, never the number.
 """
 
 from fogline.config import Config

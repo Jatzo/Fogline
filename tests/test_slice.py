@@ -21,6 +21,13 @@ def test_the_slice_pair_meets_within_eight_ticks_whatever_its_rulers_do(seed):
     assert "saltreach" in state["civs"]["verdance"]["met"] and "verdance" in state["civs"]["saltreach"]["met"]
 
 
+@pytest.mark.parametrize("seed", range(1, 21))
+def test_the_slice_pair_starts_out_of_everyone_elses_sight(seed):
+    state = worldgen.generate(CONFIG, seed)
+    met = {civ: set(c["met"]) for civ, c in state["civs"].items() if c["met"]}
+    assert met == {"verdance": {"saltreach"}, "saltreach": {"verdance"}}
+
+
 def test_a_normal_world_is_untouched_by_the_slice_option():
     no_slice = dataclasses.replace(Config(), slice_pair=())
     assert state_hash(worldgen.generate(Config(), 1)) == state_hash(worldgen.generate(no_slice, 1))

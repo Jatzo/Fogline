@@ -109,9 +109,9 @@ def test_first_tick_production_for_a_normal_capital(start):
     state = _fresh(start)
     capital = state["settlements"]["verdance-0"]
     engine.tick(QUIET, state)
-    # 40 people, default allocation: 20 farmers, 5 foresters, 4 at the mine, 2 on luxury, 4 scholars.
+    # 40 people, default allocation: 20 farmers, 2 fishing off its coast, 5 foresters, 4 at the mine, 2 on luxury, 4 scholars.
     workers = capital["workers"]
-    assert workers["food"] == 20 and workers["timber"] == 5 and workers["research"] == 4
+    assert workers["food"] == 22 and workers["timber"] == 5 and workers["research"] == 4
     assert workers["luxury"] == 2
     assert sum(workers.values()) <= capital["pop"]
 

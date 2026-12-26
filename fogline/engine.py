@@ -1,9 +1,8 @@
 """The tick loop (docs/rules.md section 1).
 
-Runs step 1 (wake and decide), 2 (production and research), 4 (movement, sight, contact),
-6 (consumption) and 7 (events, unrest, stability, building, score). Trade (step 3) arrives in
-Phase 3 and combat (step 5) in Phase 5. Every stock change goes through ledger.apply; every
-draw comes from a fresh rng stream.
+Runs the steps in order: wake and decide, production and research, trade, movement with sight
+and contact, consumption, then events, unrest, stability, building and score. Every stock change
+goes through ledger.apply; every draw comes from a fresh rng stream.
 """
 
 from collections.abc import Mapping

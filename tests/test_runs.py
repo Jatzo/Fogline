@@ -17,6 +17,9 @@ from fogline.state import state_hash
 from test_engine import _assert_conserved
 
 ROOT = Path(__file__).resolve().parents[1]
+# Scouts that can't move, so no two civs meet and nothing one does can reach another.
+STILL_SCOUTS = dataclasses.replace(Config(), scout_move_pathfinding=0,
+                                   units={**Config().units, "scout": {**Config().units["scout"], "move": 0}})
 
 
 def _python(code: str, hash_seed: str) -> str:
@@ -57,7 +60,7 @@ def _civ_view(state: dict, civ_id: str) -> dict:
 
 
 def test_changing_one_civs_ruler_leaves_every_other_civ_untouched(monkeypatch):
-    config = Config()
+    config = STILL_SCOUTS
     draws: list[tuple] = []
     real_stream = rng.stream
 
@@ -77,6 +80,7 @@ def test_changing_one_civs_ruler_leaves_every_other_civ_untouched(monkeypatch):
 
     base, base_draws = play(run.BOTS["builder"](config, "ironhold"))
     other, other_draws = play(bots.idle)
+    assert not any(civ["met"] for state in (base, other) for civ in state["civs"].values())
     assert state_hash(_civ_view(base, "ironhold")) != state_hash(_civ_view(other, "ironhold"))
     for civ_id in sorted(base["civs"]):
         if civ_id == "ironhold":
@@ -135,9 +139,8 @@ def test_a_snapshot_round_trips_to_the_same_hash(tmp_path):
 # The state hash of seed 1 after 200 ticks with builder bots and events on. Any change to the
 # rules, the numbers, the bots or the set of config fields (the config hash lives in the state)
 # changes it; the commit that does so says why.
-# 2026-11-18: the caravan's alt_cost (ADR 0014) changed only the config hash; with it removed, the
-# state at tick 200 hashes the same before and after (e1d8a7b0...).
-GOLDEN_SEED_1_TICK_200 = "cb71defb8cad34cd9b7286c65db0fdb13d13ea7cb37279c07830ef4117d760de"
+# 2026-12-26: the map became Britain, with a spare forest for a civ not rich in timber (ADR 0016).
+GOLDEN_SEED_1_TICK_200 = "54ce0f487f8aaea18f5f1cecebe7477130e6686526c8dde681424357092a449d"
 
 
 def test_seed_1_at_tick_200_matches_the_golden_hash():

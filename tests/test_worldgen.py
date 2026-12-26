@@ -1,10 +1,11 @@
 """Worldgen tests: the map meets docs/rules.md section 2 on many seeds, and is reproducible."""
 
 import random
+import re
 
 import pytest
 
-from fogline import ledger, worldgen
+from fogline import britain, construction, ledger, paths, prompts, worldgen
 from fogline.config import Config
 from fogline.state import state_hash
 
@@ -95,7 +96,10 @@ def test_shortages_get_only_small_home_nodes_and_the_mine_sits_on_a_full_node(wo
             home = [n for n in world["nodes"].values() if n["home"] == spec.civ_id and n["kind"] != "luxury"]
             for resource in ("timber", "stone", "metal"):
                 of_kind = [n for n in home if n["kind"] == small_kind[resource]]
-                if resource in spec.short_of:
+                if resource == "timber" and resource not in spec.rich_in:  # and a small spare one
+                    assert [n["small"] for n in of_kind] == [resource in spec.short_of, True]
+                    assert of_kind[1]["size"] == CONFIG.spare_forest_size
+                elif resource in spec.short_of:
                     assert len(of_kind) == 1 and of_kind[0]["small"]
                 else:
                     assert of_kind and not any(n["small"] for n in of_kind)
@@ -150,6 +154,51 @@ def test_rivers_reach_the_forest_and_desert_capitals(worlds):
             assert any(world["map"]["river"][y][x] == "1" for x, y in near)
 
 
+def test_every_seed_has_the_same_coastline_and_the_map_is_the_land_inside_its_sea_border(worlds):
+    border = CONFIG.sea_border
+    assert CONFIG.map_size == len(britain.LAND) + 2 * border and {len(row) for row in britain.LAND} == {len(britain.LAND)}
+    for world in worlds.values():
+        for y, row in enumerate(world["map"]["biome"]):
+            for x, code in enumerate(row):
+                inside = 0 <= y - border < len(britain.LAND) and 0 <= x - border < len(britain.LAND)
+                assert (code == "S") == (not inside or britain.LAND[y - border][x - border] == "."), (x, y)
+
+
+def test_everything_placed_can_be_walked_to_from_every_capital(worlds):
+    """An outpost or a node on an island would strand its people, scouts and caravans."""
+    for seed, world in worlds.items():
+        reached = paths.path_costs(CONFIG, world["map"], _xy(world["settlements"]["verdance-0"]["tile"]))
+        placed = [s["tile"] for s in world["settlements"].values()] + [n["tile"] for n in world["nodes"].values()]
+        assert all(_xy(tile) in reached for tile in placed), seed
+
+
+def test_rivers_cross_land_only(worlds):
+    for world in worlds.values():
+        for y, row in enumerate(world["map"]["river"]):
+            assert all(world["map"]["biome"][y][x] != "S" for x, code in enumerate(row) if code == "1")
+
+
+def test_every_civ_has_ground_for_each_kind_of_building_it_can_start_with(worlds):
+    """A civ short of timber once had one forest, with its starting camp on it, so every lumber camp
+    it ordered was refused. This is room to build, not a promise that a ruler will."""
+    for seed, world in worlds.items():
+        for civ in world["civs"]:
+            own = [sid for sid, s in world["settlements"].items() if s["civ"] == civ]
+            for building in ("farm", "housing", "lumber_camp", "mine", "workshop"):
+                assert any(construction.place(CONFIG, world, sid, building, None) for sid in own), (seed, civ, building)
+
+
+PLACES = ("britain", "british", "england", "english", "scotland", "scottish", "wales", "welsh", "ireland", "irish",
+          "cornwall", "devon", "yorkshire", "london", "thames", "severn", "highlands", "pennines", "anglia", "thornwick")
+
+
+def test_nothing_a_ruler_reads_names_a_real_place():
+    schemas = [prompts.system_prompt(CONFIG, spec.civ_id, met) for spec in CONFIG.civs for met in ((), tuple(s.name for s in CONFIG.civs))]
+    towns = [name for names in worldgen.SETTLEMENT_NAMES.values() for name in names]
+    words = set(re.findall(r"[a-z]+", " ".join(schemas + towns).lower()))
+    assert not words & set(PLACES)
+
+
 def test_the_sea_border_hides_the_edge_from_every_sight_and_every_order():
     # Units can't enter sea, so the furthest past the shore anyone sees is the largest sight
     # radius, and a move order may aim order_margin beyond that (rules 21, ADR 0006).
@@ -164,4 +213,19 @@ def test_no_free_land_for_a_node_rerolls_instead_of_crashing(kind):
     state = worldgen.generate(Config(), 1)
     capital = tuple(int(v) for v in state["settlements"]["saltreach-0"]["tile"].split(","))
     with pytest.raises(worldgen._Reroll):
-        worldgen._pick_node_tile(state, random.Random(0), kind, capital, 5, 4)  # min past max: no tiles
+        worldgen._pick_node_tile(CONFIG, state, random.Random(0), kind, capital, 5, 4)  # min past max: no tiles
+
+
+def test_the_starting_lumber_camp_leaves_the_spare_forest_free(worlds):
+    assert CONFIG.spare_forest_size < CONFIG.short_forest_size  # worldgen tells the spare one by its size
+    for seed, world in worlds.items():
+        for spec in CONFIG.civs:
+            camp = next(b for b in world["settlements"][f"{spec.civ_id}-0"]["buildings"] if b["type"] == "lumber_camp")
+            node = next(n for n in world["nodes"].values() if n["tile"] == camp["tile"])
+            assert node["size"] > CONFIG.spare_forest_size, (seed, spec.civ_id)
+
+
+@pytest.mark.parametrize("seed", [8382, 13259, 14287])
+def test_a_seed_that_needs_many_draws_still_gets_a_world(seed):
+    """These three found no world in the 20 attempts once allowed."""
+    assert worldgen.generate(CONFIG, seed)["seed"] == seed

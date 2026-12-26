@@ -174,7 +174,8 @@ def test_an_open_offer_shows_on_both_sides_and_wakes_the_receiver(start):
 def test_six_caravan_crossings_wear_a_track(start):
     state = copy.deepcopy(start)
     world_map = state["map"]
-    x, y = next((x, y) for y in range(10, 60) for x in range(10, 60) if world_map["biome"][y][x] == "F")
+    size = world_map["size"]
+    x, y = next((x, y) for y in range(size) for x in range(size) if world_map["biome"][y][x] == "F")
     before = paths.enter_cost(CONFIG, world_map, x, y)
     for _ in range(CONFIG.track_passes):
         units._wear(CONFIG, world_map, f"{x},{y}")

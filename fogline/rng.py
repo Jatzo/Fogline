@@ -11,8 +11,8 @@ getrandbits and have been stable across CPython versions. random() returns float
 import hashlib
 import random
 
-SYSTEMS = frozenset({"worldgen", "combat", "unrest", "rebellion", "events", "messages",
-                     "mock"})  # mock: the test ruler's own draws (fogline/agents/mock_ruler.py), never the engine's
+# mock is the test ruler's own draws (fogline/agents/mock_ruler.py), never the engine's.
+SYSTEMS = frozenset({"worldgen", "unrest", "events", "messages", "mock"})
 WORLD = "world"
 
 

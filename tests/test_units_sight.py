@@ -217,9 +217,11 @@ def test_a_scout_walks_its_route_at_four_points_a_tick_and_arrives(start):
     state = _fresh(start)
     scout = state["units"]["verdance-u0"]
     origin = scout["tile"]
-    target, path = max(((t, units.route(CONFIG, state, origin, t, believer="verdance"))
-                        for t in sight.known_tiles(state, "verdance")),
-                       key=lambda pair: (len(pair[1] or []), pair[0]))
+    known = set(sight.known_tiles(state, "verdance"))
+    routes = ((t, units.route(CONFIG, state, origin, t, believer="verdance")) for t in known)
+    # Over ground it has seen all the way: an unseen tile may turn out to be sea and stop it.
+    target, path = max(((t, path) for t, path in routes if path and known.issuperset(path)),
+                       key=lambda pair: (len(pair[1]), pair[0]))
     assert len(path) >= 3
     assert actions.move_unit(CONFIG, state, "verdance", "verdance-u0", target) is None
     assert scout["path"] == units.route(CONFIG, state, origin, target, believer="verdance")  # the same route every time

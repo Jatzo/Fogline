@@ -158,3 +158,13 @@ process starts.
 **The fix.** Every caravan's route on both sides is found before anything moves. If one is missing, both sides are refunded through the escrow return, the caravans are freed and the offer becomes `unroutable`, with a `trade_unroutable` event to both civs.
 
 **Regression test.** `test_a_deal_with_no_road_is_refunded_on_both_sides` in `tests/test_trade.py`, with routing faked to fail on both sides and on the receiving side only, checking stocks, caravans and conservation.
+
+## 2026-12-26: three civs could never place a lumber camp
+
+**What broke.** Ironhold, Saltreach and Dunerunners start with one forest each and their starting lumber camp sits on it. Every lumber camp their rulers ordered after that was refused as `no_tile`. On the seed-1 trade run Saltreach asked 21 times and finished with one kind of building.
+
+**How I found it.** Explaining the refusals (ADR 0015) showed Saltreach had no forest it could use anywhere. Reading `_home_nodes` showed that this was true of every civ not rich in timber, on every seed.
+
+**The fix.** Those civs get a small spare forest (ADR 0016). My first version let the starting camp take whichever forest was nearer, so in 75 of 180 cases it sat on the spare one and left the main forest unworked. A review caught that before any live run. The camp now takes the spare only if there is no other.
+
+**Regression test.** In `tests/test_worldgen.py`: `test_every_civ_has_ground_for_each_kind_of_building_it_can_start_with` and `test_the_starting_lumber_camp_leaves_the_spare_forest_free`.

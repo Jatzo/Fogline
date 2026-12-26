@@ -44,7 +44,7 @@ def _civs() -> tuple[CivSpec, ...]:
         CivSpec("saltreach", "Saltreach", "coast", ("food", "stone"), ("timber",), "pearls",
                 500, 400, 250, {"food": 400, "timber": 600, "stone": 250, "metal": 150, "luxury": 0}),
         CivSpec("dunerunners", "Dunerunners", "desert", ("metal", "stone"), ("food", "timber"), "spice",
-                250, 800, 400, {"food": 2000, "timber": 650, "stone": 250, "metal": 200, "luxury": 0}),
+                250, 800, 400, {"food": 2000, "timber": 300, "stone": 250, "metal": 200, "luxury": 0}),
         CivSpec("frostmark", "Frostmark", "tundra", ("timber", "metal"), ("stone",), "amber",
                 450, 350, 800, {"food": 400, "timber": 300, "stone": 220, "metal": 150, "luxury": 0}),
     )
@@ -53,14 +53,12 @@ def _civs() -> tuple[CivSpec, ...]:
 @dataclass(frozen=True)
 class Config:
     # Map and worldgen (rules 2)
-    map_size: int = 76  # 64 tiles of land inside a sea border
+    map_size: int = 112  # the 100 x 100 of britain.LAND inside a sea border
     sea_border: int = 6  # the largest sight (fortress, 4) plus the order margin (2): nobody sees or probes the edge
-    edge_margin: int = 4
-    slice_pair: tuple[str, ...] = ()  # the Phase 3b slice: these two start as neighbours and meet at once
+    slice_pair: tuple[str, ...] = ()  # the Phase 3b slice: these two start in each other's sight
     min_capital_path_cost: int = 40
-    capital_ring_radius: int = 24  # capitals sit on a pentagon this far from the map centre
-    capital_jitter: int = 2
-    worldgen_attempts: int = 20
+    capital_jitter: int = 2  # a capital stands at most this far, each way, from its people's site
+    worldgen_attempts: int = 100  # about 2 draws in 3 put two capitals too close together
     home_radius: int = 10
     home_node_ring_min: int = 2
     home_node_ring_max: int = 5
@@ -82,6 +80,8 @@ class Config:
     short_food_worker_cap: int = 12
     short_forest_size: int = 500
     short_forest_regrowth: int = 2
+    spare_forest_size: int = 150  # a civ not rich in timber has one of these too, clear of its starting camp
+    spare_forest_regrowth: int = 1
     short_stone_size: int = 300
     short_metal_size: int = 250
     contestable_nodes_min: int = 3
@@ -108,7 +108,7 @@ class Config:
         "crop_rotation": ("farm", 250), "quarrying": ("stone", 250), "iron_working": ("metal", 250)})
     sawmill_bonus: int = 300
     impaired_rate: int = 500  # a damaged building, or one with upkeep in arrears, runs at half output
-    # Worker allocation by line, in percent, until a ruler sets one (standing orders arrive in M5).
+    # Worker allocation by line, in percent, until a ruler sets one.
     default_allocation: dict[str, int] = field(default_factory=lambda: {
         "food": 50, "timber": 15, "stone": 10, "metal": 10, "luxury": 5, "research": 10})
 
@@ -144,16 +144,9 @@ class Config:
     stability_step: int = 5
     stability_fed: int = 10
     stability_luxury: int = 5
-    stability_comfort_each: int = 5
-    stability_comfort_max: int = 15
-    stability_aid_per: int = 50
-    stability_aid_max: int = 5
     stability_unfed_per_10pct: int = 2
     stability_no_fuel: int = 10
     stability_arrears: int = 5
-    stability_captured: int = 10
-    stability_raid: int = 3
-    stability_combat: int = 2
     stability_output_base: int = 800
     stability_output_per_point: int = 4
     unrest_below: int = 25
@@ -163,18 +156,18 @@ class Config:
     secession_ticks: int = 4
     secession_idle_ticks: int = 4
 
-    # Units (rules 6). Caravans arrive with trade in Phase 3. "army" units share the scaled upkeep;
+    # Units (rules 6). "army" units share the scaled upkeep;
     # "building" is a building the training settlement must have.
     units: dict[str, dict] = field(default_factory=lambda: {
         "scout": {"cost": {"food": 15, "timber": 5}, "pop": 1, "upkeep": 1, "move": 8, "sight": 2,
-                  "strength": 0, "tech": "", "building": "", "train_ticks": 1, "army": False},
+                  "tech": "", "building": "", "train_ticks": 1, "army": False},
         "levy": {"cost": {"food": 10, "metal": 5}, "pop": 5, "upkeep": 1, "move": 4, "sight": 2,
-                 "strength": 2, "tech": "", "building": "", "train_ticks": 1, "army": True},
+                 "tech": "", "building": "", "train_ticks": 1, "army": True},
         "soldiers": {"cost": {"food": 20, "metal": 10, "timber": 5}, "pop": 5, "upkeep": 2, "move": 4, "sight": 2,
-                     "strength": 5, "tech": "drill", "building": "barracks", "train_ticks": 2, "army": True},
+                     "tech": "drill", "building": "barracks", "train_ticks": 2, "army": True},
         # alt_cost: paid when the civ can't pay cost, so a civ out of timber can still trade (ADR 0014)
         "caravan": {"cost": {"timber": 20, "food": 10}, "alt_cost": {"stone": 20, "food": 10}, "pop": 2, "upkeep": 1, "move": 4, "sight": 2,
-                    "strength": 0, "tech": "", "building": "", "train_ticks": 1, "army": False},
+                    "tech": "", "building": "", "train_ticks": 1, "army": False},
     })
     scout_move_pathfinding: int = 10
     scout_sight_pathfinding: int = 3

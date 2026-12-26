@@ -22,7 +22,7 @@ TICKS = 200
 HINTS = re.compile(r"\bcivs?\b|civili[sz]ation|\brivals?\b|\boutsiders?\b|foreign|\bstrangers?\b|"
                    r"\bmet\b|other (?:peoples?|nations?|realms?|rulers?)|\bneighbours?\b|\benem(?:y|ies)\b|"
                    r"\binvad\w*|\bby force\b|\bstrike first\b", re.IGNORECASE)
-SIZE = re.compile(r"\bmap\b|\b76\b|\b64\b", re.IGNORECASE)
+SIZE = re.compile(rf"\bmap\b|\b{CONFIG.map_size}\b", re.IGNORECASE)
 
 
 def _hints(text, pattern=HINTS):

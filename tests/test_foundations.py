@@ -39,16 +39,16 @@ def test_stream_known_answers_pin_the_python_random_algorithm():
 
 
 def test_same_key_gives_the_same_draws():
-    a = rng.stream(42, "combat", 10, "ironhold", "roll")
-    b = rng.stream(42, "combat", 10, "ironhold", "roll")
+    a = rng.stream(42, "unrest", 10, "ironhold", "roll")
+    b = rng.stream(42, "unrest", 10, "ironhold", "roll")
     assert [a.randrange(10**9) for _ in range(20)] == [b.randrange(10**9) for _ in range(20)]
 
 
 @pytest.mark.parametrize("field_index", range(5))
 def test_changing_any_key_part_changes_the_draws(field_index):
-    base = [42, "combat", 10, "ironhold", "roll"]
+    base = [42, "unrest", 10, "ironhold", "roll"]
     other = list(base)
-    other[field_index] = {0: 43, 1: "unrest", 2: 11, 3: "verdance", 4: "loot"}[field_index]
+    other[field_index] = {0: 43, 1: "events", 2: 11, 3: "verdance", 4: "loot"}[field_index]
     a = rng.stream(*base)
     b = rng.stream(*other)
     assert [a.randrange(10**9) for _ in range(5)] != [b.randrange(10**9) for _ in range(5)]

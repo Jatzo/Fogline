@@ -65,5 +65,5 @@ def parse_tile_key(key: str) -> tuple[int, int]:
 
 
 def record_event(state: dict, now: int, kind: str, civ_id: str, detail: str) -> None:
-    """Add one entry to the world's event list, read by the viewer and the Chronicler."""
+    """Add one entry to the world's event list, read by the viewer."""
     state["events"].append({"tick": now, "kind": kind, "civ": civ_id, "detail": detail})

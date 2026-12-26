@@ -1,21 +1,16 @@
 """Seeded world generation (docs/rules.md section 2, plan fix 7).
 
-Capitals are placed first, on a pentagon with jitter, so spacing is designed rather than
-hoped for. Home regions are painted around them, the rest is filled from integer value
-noise, then nodes, settlements, starting buildings and town traits are added. Every draw
-uses the worldgen stream with its own purpose key, and every stock is created through the
-ledger under the WORLDGEN rule.
+The coastline and each people's home are fixed (britain.py). A capital is set down near its
+site, its home region is painted round it and the rest is filled from integer value noise. Nodes,
+settlements, starting buildings and town traits follow. A world whose capitals come out too close
+together is drawn again, as about 2 draws in 3 are. Every draw uses the worldgen stream with its
+own purpose key and every stock is created through the ledger under the WORLDGEN rule.
 """
 
-from math import isqrt
-
-from fogline import layout, ledger, memory, reputation, rng, sight, units
+from fogline import britain, layout, ledger, memory, reputation, rng, sight, units
 from fogline.config import Config
-from fogline.paths import CODE_FOR, path_costs
+from fogline.paths import CODE_FOR, NEIGHBOURS, path_costs
 from fogline.state import tile_key
-
-# Pentagon unit vectors (x, y) times 1000, y pointing south. Slot 0 is north.
-PENTAGON = ((0, -1000), (951, -309), (588, 809), (-588, 809), (-951, -309))
 
 STARTING_TECHS = ("farming", "simple_tools", "huts", "basic_crafts")
 LINES = ("food", "timber", "stone", "metal")
@@ -25,7 +20,7 @@ QUIRKS = (
 )
 SETTLEMENT_NAMES = {
     "ironhold": ("Karrak Deep", "Greyspur", "Anvilmouth", "Cold Hearth"),
-    "verdance": ("Greenmere", "Thornwick", "Mossford", "Elderglade"),
+    "verdance": ("Greenmere", "Thornhollow", "Mossford", "Elderglade"),
     "saltreach": ("Brinehaven", "Gullstone", "Tidewatch", "Shellcove"),
     "dunerunners": ("Sand Gate", "Red Wells", "Ashwind", "Mirage Rest"),
     "frostmark": ("Hrimvald", "Winterholt", "Pale Ford", "Snowmantle"),
@@ -53,15 +48,18 @@ class _Reroll(Exception):
 
 def generate(config: Config, seed: int) -> dict:
     """Build the tick-0 state for a seed, re-rolling deterministically until spacing holds."""
+    why = "capitals too close together"
     for attempt in range(config.worldgen_attempts):
         try:
             state = _build(config, seed, attempt)
-        except _Reroll:
+        except _Reroll as reroll:
+            why = str(reroll)
             continue
         if _spacing_ok(config, state):
             sight.update(config, state, 0, seen_from=0)  # land round its towns, and any neighbour, known at turn 0
             return state
-    raise WorldgenError(f"seed {seed}: no world met the spacing rules in {config.worldgen_attempts} attempts")
+    raise WorldgenError(f"seed {seed}: no world met the placement rules in {config.worldgen_attempts} attempts; "
+                        f"last fault: {why}")
 
 
 def capital_path_costs(config: Config, state: dict) -> dict[tuple[str, str], int | None]:
@@ -111,37 +109,14 @@ def _noise(seed: int, attempt: int, size: int, spacing: int, purpose: str):
 
 
 def _build(config: Config, seed: int, attempt: int) -> dict:
-    # The land is drawn on its own grid first, then set inside the sea border, so the border
-    # adds ocean round the world rather than drowning anyone's home land.
-    size = config.map_size - 2 * config.sea_border
-    centre = (size // 2, size // 2)
-    civ_ids = [spec.civ_id for spec in config.civs]
-
-    # Capitals: Frostmark takes the north slot; the others are shuffled into the rest.
-    others = [c for c in civ_ids if c != "frostmark"]
-    _draw(seed, attempt, "slots").shuffle(others)
-    if config.slice_pair:  # the slice pair takes slots 1 and 2, neighbours on the ring (the draw still runs)
-        others = list(config.slice_pair) + [c for c in others if c not in config.slice_pair]
-    slot_civs = ["frostmark", *others]
-    jitter = _draw(seed, attempt, "jitter")
-    capitals: dict[str, tuple[int, int]] = {}
-    low, high = config.edge_margin, size - 1 - config.edge_margin
-    for slot, civ in enumerate(slot_civs):
-        ux, uy = PENTAGON[slot]
-        x = centre[0] + config.capital_ring_radius * ux // 1000 + jitter.randint(-config.capital_jitter, config.capital_jitter)
-        y = centre[1] + config.capital_ring_radius * uy // 1000 + jitter.randint(-config.capital_jitter, config.capital_jitter)
-        capitals[civ] = (min(max(x, low), high), min(max(y, low), high))
-
-    biome = _paint_biomes(config, seed, attempt, capitals, centre, size)
-    river = [["0"] * size for _ in range(size)]
-    for civ in civ_ids:
-        if config.civ(civ).home_biome in ("forest", "desert"):
-            _draw_river(seed, attempt, civ, centre, capitals[civ], river)
-    border = config.sea_border
-    biome = _coast(_pad(biome, border, "S"))
-    river = _pad(river, border, "0")
-    capitals = {civ: (x + border, y + border) for civ, (x, y) in capitals.items()}
     size = config.map_size
+    civ_ids = [spec.civ_id for spec in config.civs]
+    capitals = _capitals(config, seed, attempt, civ_ids)
+    biome = _paint_biomes(config, seed, attempt, capitals)
+    world_map = {"size": size, "biome": ["".join(row) for row in biome], "river": ["0" * size] * size,
+                 "passes": {}, "tracks": []}
+    rivers = {tile for civ in britain.SPRINGS for tile in _river(config, world_map, seed, attempt, civ, capitals[civ])}
+    world_map["river"] = ["".join("1" if (x, y) in rivers else "0" for x in range(size)) for y in range(size)]
 
     state = {
         "version": 1,
@@ -149,8 +124,7 @@ def _build(config: Config, seed: int, attempt: int) -> dict:
         "worldgen_attempt": attempt,
         "tick": 0,
         "config_hash": config.config_hash(),
-        "map": {"size": size, "biome": ["".join(row) for row in biome], "river": ["".join(row) for row in river],
-                "passes": {}, "tracks": []},
+        "map": world_map,
         "civs": {},
         "settlements": {},
         "nodes": {},
@@ -173,72 +147,85 @@ def _build(config: Config, seed: int, attempt: int) -> dict:
     for civ in civ_ids:
         _found_civ(config, state, seed, attempt, civ, capitals)
     if config.slice_pair:
-        _meet_scouts(state, config.slice_pair, capitals)
+        _meet_scouts(config, state, capitals)
     # After founding, so no outpost's claim can swallow a node meant to belong to nobody.
     _contestable_nodes(config, state, seed, attempt, capitals)
     return state
 
 
-def _land_near(state: dict, target: tuple[int, int], taken: set[tuple[int, int]]) -> tuple[int, int]:
-    """The land tile nearest target (Chebyshev rings, then y and x), not in taken."""
+def _land_near(config: Config, state: dict, target: tuple[int, int], taken: set[tuple[int, int]]) -> tuple[int, int]:
+    """The mainland tile nearest target (Chebyshev rings, then y and x), not in taken."""
     size = state["map"]["size"]
     for radius in range(size):
         ring = sorted((y, x) for y in range(target[1] - radius, target[1] + radius + 1)
                       for x in range(target[0] - radius, target[0] + radius + 1)
                       if max(abs(x - target[0]), abs(y - target[1])) == radius and 0 <= x < size and 0 <= y < size)
         for y, x in ring:
-            if layout.is_land(state["map"], x, y) and (x, y) not in taken:
+            if _mainland(config, x, y) and (x, y) not in taken:
                 return x, y
     raise _Reroll("no land for the slice scouts")
 
 
-def _meet_scouts(state: dict, pair: tuple[str, ...], capitals: dict[str, tuple[int, int]]) -> None:
-    """Set the slice pair's starting scouts down side by side halfway between their capitals, in
-    each other's sight, so the two civs meet in the first ticks whatever their rulers do."""
-    a, b = pair
+def _meet_scouts(config: Config, state: dict, capitals: dict[str, tuple[int, int]]) -> None:
+    """Set the slice pair's starting scouts down side by side about halfway between their capitals,
+    in each other's sight and nobody else's, so the two civs meet at once and meet only each other."""
+    a, b = config.slice_pair
+    reach = max(config.settlement_sight, config.units["scout"]["sight"])
+    others = [e for kind in ("settlements", "units") for e in state[kind].values() if e["civ"] not in (a, b)]
+    watched = {tile for e in others for tile in layout.square(_xy(e["tile"]), reach, config.map_size)}
     middle = ((capitals[a][0] + capitals[b][0]) // 2, (capitals[a][1] + capitals[b][1]) // 2)
-    first = _land_near(state, middle, set())
-    second = _land_near(state, first, {first})
+    first = _land_near(config, state, middle, watched)
+    second = _land_near(config, state, first, watched | {first})
     state["units"][f"{a}-u0"]["tile"] = tile_key(*first)
     state["units"][f"{b}-u0"]["tile"] = tile_key(*second)
 
 
-def _paint_biomes(config: Config, seed: int, attempt: int, capitals: dict[str, tuple[int, int]],
-                  centre: tuple[int, int], size: int) -> list[list[str]]:
+def _land_code(config: Config, x: int, y: int) -> str:
+    """The britain.LAND character at a map tile; the border round it is sea."""
+    x, y = x - config.sea_border, y - config.sea_border
+    inside = 0 <= y < len(britain.LAND) and 0 <= x < len(britain.LAND)
+    return britain.LAND[y][x] if inside else britain.SEA
+
+
+def _mainland(config: Config, x: int, y: int) -> bool:
+    """Land every people can walk to. An outpost or a node on an island would be cut off."""
+    return _land_code(config, x, y) in (britain.LOWLAND, britain.UPLAND)
+
+
+def _capitals(config: Config, seed: int, attempt: int, civ_ids: list[str]) -> dict[str, tuple[int, int]]:
+    draw = _draw(seed, attempt, "capitals")
+    capitals = {}
+    for civ in civ_ids:
+        site = tuple(v + config.sea_border for v in britain.SITES[civ])
+        spots = [t for t in layout.square(site, config.capital_jitter, config.map_size) if _mainland(config, *t)]
+        capitals[civ] = spots[draw.randrange(len(spots))]
+    return capitals
+
+
+def _paint_biomes(config: Config, seed: int, attempt: int, capitals: dict[str, tuple[int, int]]) -> list[list[str]]:
+    size = config.map_size
     noise = _noise(seed, attempt, size, config.noise_spacing, "biome")
     order = list(capitals)
-    grid = [["P"] * size for _ in range(size)]
+    grid = [["S"] * size for _ in range(size)]
     home2 = config.home_radius ** 2
     for y in range(size):
         for x in range(size):
+            land = _land_code(config, x, y)
+            if land == britain.SEA:
+                continue
             owner = min(order, key=lambda c: (_dist2((x, y), capitals[c]), order.index(c)))
-            spec = config.civ(owner)
             value = noise(x, y)
-            if spec.home_biome == "coast":
-                beyond = isqrt(_dist2((x, y), centre)) >= isqrt(_dist2(capitals[owner], centre)) + 3
-                if beyond:
-                    grid[y][x] = "S"
-                    continue
             if _dist2((x, y), capitals[owner]) <= home2:
-                threshold, low_biome, high_biome = HOME_PATCH[spec.home_biome]
+                threshold, low_biome, high_biome = HOME_PATCH[config.civ(owner).home_biome]
                 name = low_biome if value < threshold else high_biome
-            # Thresholds are the measured 40th and 75th percentiles of the noise, so the open
-            # land is about 40% plains, 35% forest and 25% mountains.
-            elif value < 446:
-                name = "plains"
-            elif value < 637:
-                name = "forest"
+            # On measured noise, open uplands are about a third forest and the rest mountains, and
+            # open lowlands about 60% plains and 40% forest.
+            elif land == britain.UPLAND:
+                name = "forest" if value < 400 else "mountains"
             else:
-                name = "mountains"
+                name = "plains" if value < 560 else "forest"
             grid[y][x] = CODE_FOR[name]
     return _coast(grid)
-
-
-def _pad(grid: list[list[str]], border: int, fill: str) -> list[list[str]]:
-    width = len(grid) + 2 * border
-    rows = [[fill] * width for _ in range(border)]
-    rows += [[fill] * border + row + [fill] * border for row in grid]
-    return rows + [[fill] * width for _ in range(border)]
 
 
 def _coast(grid: list[list[str]]) -> list[list[str]]:
@@ -248,28 +235,28 @@ def _coast(grid: list[list[str]]) -> list[list[str]]:
         for x in range(size):
             if grid[y][x] != "S" and any(
                 0 <= x + dx < size and 0 <= y + dy < size and grid[y + dy][x + dx] == "S"
-                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                for dx, dy in NEIGHBOURS
             ):
                 grid[y][x] = "C"
     return grid
 
 
-def _draw_river(seed: int, attempt: int, civ: str, start: tuple[int, int], end: tuple[int, int],
-                river: list[list[str]]) -> None:
-    """A wandering river from the map centre down to a capital's door."""
+def _river(config: Config, world_map: dict, seed: int, attempt: int, civ: str,
+           capital: tuple[int, int]) -> list[tuple[int, int]]:
+    """A river from the people's spring to their capital's door, down one of the easiest ways over land."""
     draw = _draw(seed, attempt, "river", civ)
-    x, y = start
-    while (x, y) != end:
-        dx = (end[0] > x) - (end[0] < x)
-        dy = (end[1] > y) - (end[1] < y)
-        if dx and dy:
-            if draw.randrange(2):
-                dy = 0
-            else:
-                dx = 0
-        x, y = x + dx, y + dy
-        if (x, y) != end:
-            river[y][x] = "1"
+    left = path_costs(config, world_map, capital)
+    x, y = (v + config.sea_border for v in britain.SPRINGS[civ])
+    course = []
+    while (x, y) != capital:
+        course.append((x, y))
+        # What is left of the way, counted from a tile, takes in the cost to enter that tile, so the
+        # cheapest neighbour is always nearer the capital.
+        near = [(x + dx, y + dy) for dx, dy in NEIGHBOURS if (x + dx, y + dy) in left]
+        least = min(left[t] for t in near)
+        options = [t for t in near if left[t] == least]
+        x, y = options[draw.randrange(len(options))]
+    return course
 
 
 def _set_biome(state: dict, x: int, y: int, name: str) -> None:
@@ -304,12 +291,13 @@ def add_node(state: dict, node_id: str, kind: str, tile: str, size: int, regrowt
         ledger.apply(node, state["ledger"], log, node_id, "node", size, rule, tick)
 
 
-def _pick_node_tile(state: dict, draw, kind: str, centre: tuple[int, int], ring_min: int, ring_max: int) -> str:
+def _pick_node_tile(config: Config, state: dict, draw, kind: str, centre: tuple[int, int], ring_min: int,
+                    ring_max: int) -> str:
     world_map = state["map"]
     taken = {n["tile"] for n in state["nodes"].values()}
     ring = [t for t in layout.square(centre, ring_max, world_map["size"])
             if ring_min <= max(abs(t[0] - centre[0]), abs(t[1] - centre[1]))
-            and layout.is_land(world_map, *t) and tile_key(*t) not in taken]
+            and _mainland(config, *t) and tile_key(*t) not in taken]
     if not ring:
         raise _Reroll(f"no free land {ring_min} to {ring_max} tiles from {tile_key(*centre)} for a {kind} node")
     if kind == "luxury":
@@ -325,27 +313,28 @@ def _pick_node_tile(state: dict, draw, kind: str, centre: tuple[int, int], ring_
 def _home_nodes(config: Config, state: dict, seed: int, attempt: int, civ: str, capital: tuple[int, int]) -> None:
     spec = config.civ(civ)
     draw = _draw(seed, attempt, "home-nodes", civ)
-    full_size = {"forest": config.forest_node_size, "stone": config.stone_node_size, "metal": config.metal_node_size}
-    small_size = {"forest": config.short_forest_size, "stone": config.short_stone_size, "metal": config.short_metal_size}
+    forest = (config.forest_node_size, config.forest_regrowth)
+    short_forest = (config.short_forest_size, config.short_forest_regrowth)
+    spare_forest = (config.spare_forest_size, config.spare_forest_regrowth)
+    full = {"timber": forest, "stone": (config.stone_node_size, 0), "metal": (config.metal_node_size, 0)}
+    short = {"timber": short_forest, "stone": (config.short_stone_size, 0), "metal": (config.short_metal_size, 0)}
     count = 0
     for resource in ("timber", "stone", "metal"):
         kind = RESOURCE_NODE[resource]
         if resource in spec.rich_in:
-            plan = [False, False]
+            plan = [(full[resource], False), (full[resource], False)]
         elif resource in spec.short_of:
-            plan = [True]
+            plan = [(short[resource], True)]
         else:
-            plan = [False]
-        for small in plan:
-            tile = _pick_node_tile(state, draw, kind, capital, config.home_node_ring_min, config.home_node_ring_max)
-            size = small_size[kind] if small else full_size[kind]
-            if kind == "forest":
-                regrowth = config.short_forest_regrowth if small else config.forest_regrowth
-            else:
-                regrowth = 0
+            plan = [(full[resource], False)]
+        if resource == "timber" and resource not in spec.rich_in:
+            plan.append((spare_forest, True))  # the starting camp takes the other
+        for (size, regrowth), small in plan:
+            tile = _pick_node_tile(config, state, draw, kind, capital, config.home_node_ring_min,
+                                   config.home_node_ring_max)
             add_node(state, f"{civ}-n{count}", kind, tile, size, regrowth, civ, small)
             count += 1
-    tile = _pick_node_tile(state, draw, "luxury", capital, 1, 3)
+    tile = _pick_node_tile(config, state, draw, "luxury", capital, 1, 3)
     add_node(state, f"{civ}-lux", "luxury", tile, 0, 0, civ, False)
 
 
@@ -401,14 +390,16 @@ def _new_settlement(config: Config, state: dict, civ: str, index: int, tile: str
 
 def _build_on(state: dict, settlement_id: str, building: str, tile: str | None) -> None:
     if tile is None:
-        raise RuntimeError(f"no tile for starting {building} in {settlement_id}")
+        # A neighbour's outpost can claim the ground a starting building needs.
+        raise _Reroll(f"no tile for starting {building} in {settlement_id}")
     state["settlements"][settlement_id]["buildings"].append({
         "type": building, "tile": tile, "built_tick": 0,
         "owed": False, "arrears_ticks": 0, "damaged": False, "ruin": False})
 
 
-def _node_for(state: dict, settlement_id: str, kinds: tuple[str, ...], allow_small: bool) -> str | None:
-    """Nearest home node of the given kinds inside this settlement's territory."""
+def _node_for(config: Config, state: dict, settlement_id: str, kinds: tuple[str, ...], allow_small: bool) -> str | None:
+    """The home node of the given kinds in this settlement's territory for its starting building: the
+    nearest, but the spare forest only if there is no other."""
     settlement = state["settlements"][settlement_id]
     centre = _xy(settlement["tile"])
     options = [
@@ -416,7 +407,8 @@ def _node_for(state: dict, settlement_id: str, kinds: tuple[str, ...], allow_sma
         if n["kind"] in kinds and state["territory"].get(n["tile"]) == settlement_id
         and (allow_small or not n["small"])
     ]
-    options.sort(key=lambda n: (_dist2(_xy(n["tile"]), centre), n["tile"]))
+    options.sort(key=lambda n: (n["kind"] == "forest" and n["size"] == config.spare_forest_size,
+                                _dist2(_xy(n["tile"]), centre), n["tile"]))
     return options[0]["tile"] if options else None
 
 
@@ -468,8 +460,8 @@ def _found_civ(config: Config, state: dict, seed: int, attempt: int, civ: str,
         _build_on(state, capital_id, "housing", layout.core_tile(state, state["settlements"][capital_id], "housing", None))
     for _ in range(4):
         _build_on(state, capital_id, "farm", layout.farm_tile(state, capital_id))
-    _build_on(state, capital_id, "lumber_camp", _node_for(state, capital_id, ("forest",), allow_small=True))
-    _build_on(state, capital_id, "mine", _node_for(state, capital_id, ("stone", "metal"), allow_small=False))
+    _build_on(state, capital_id, "lumber_camp", _node_for(config, state, capital_id, ("forest",), allow_small=True))
+    _build_on(state, capital_id, "mine", _node_for(config, state, capital_id, ("stone", "metal"), allow_small=False))
     _build_on(state, capital_id, "workshop", layout.core_tile(state, state["settlements"][capital_id], "workshop", None))
 
     # Outposts face away from the nearest other capital.
@@ -481,7 +473,7 @@ def _found_civ(config: Config, state: dict, seed: int, attempt: int, civ: str,
         t for t in layout.square(capital, config.outpost_distance_max, world_map["size"])
         if max(abs(t[0] - capital[0]), abs(t[1] - capital[1])) >= config.outpost_distance_min
         and _dist2(t, capital) <= config.outpost_distance_max ** 2
-        and layout.is_land(world_map, *t) and tile_key(*t) not in taken
+        and _mainland(config, *t) and tile_key(*t) not in taken
         and tile_key(*t) not in state["territory"]
     ]
     draw = _draw(seed, attempt, "outposts", civ)

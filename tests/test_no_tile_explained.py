@@ -170,10 +170,10 @@ def test_a_hint_on_a_sibling_settlements_land_names_whose_land_it_is(start):
 def test_a_usable_node_outside_the_search_is_described_plainly(start):
     state = copy.deepcopy(start)
     state["civs"][CIV]["techs"].append(CONFIG.buildings["lumber_camp"]["tech"])
-    for node in state["nodes"].values():
+    for key, node in list(state["nodes"].items()):
         owner = state["territory"].get(node["tile"])
         if node["kind"] == "forest" and owner and state["settlements"][owner]["civ"] == CIV:
-            node["node"] = 0
+            del state["nodes"][key]  # so the line about the far one isn't folded into "And 1 more."
     reach = layout.STAGE_RADIUS[state["settlements"][CAPITAL]["stage"]] + CONFIG.claim_extra_radius
     cx, cy = parse_tile_key(state["settlements"][CAPITAL]["tile"])
     taken = layout.occupied_tiles(state) | layout.node_tiles(state)

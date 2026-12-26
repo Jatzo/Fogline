@@ -52,7 +52,7 @@ function slate() {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(8, 8);
+  texture.repeat.set(24, 24);
   return texture;
 }
 
@@ -135,11 +135,10 @@ export function createScene(container, { onPick, onHover, labelFor }) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PAGE);
-  scene.fog = new THREE.Fog(PAGE, 150, 320);
+  scene.fog = new THREE.Fog(PAGE, 150, 320);   // frameCamera sets both distances from the block's size
   const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 600);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.minDistance = 8;
-  controls.maxDistance = 190;
   controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = 1.32;      // never below the table
   controls.screenSpacePanning = false;
@@ -152,7 +151,7 @@ export function createScene(container, { onPick, onHover, labelFor }) {
   sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
-  const table = new THREE.Mesh(new THREE.PlaneGeometry(700, 700),
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(2100, 2100),
                                new THREE.MeshStandardMaterial({ map: slate(), roughness: 0.8 }));
   table.rotation.x = -Math.PI / 2;
   table.position.y = TABLE_LEVEL;
@@ -474,7 +473,7 @@ export function createScene(container, { onPick, onHover, labelFor }) {
       let held = signs.get(t.id);
       if (!held || held.text !== text) {   // a card is repainted only when its words change
         if (held) disposeSign(held.sprite);
-        held = { sprite: placard(lines, t.capital), text };
+        held = { sprite: placard(lines, t.capital), text, capital: t.capital };
         signs.set(t.id, held);
         scene.add(held.sprite);
       }
@@ -483,9 +482,15 @@ export function createScene(container, { onPick, onHover, labelFor }) {
       const { x: wx, z: wz } = at(x, y);
       const step = STAGE_ORDER.indexOf(t.stage);
       sign.position.set(wx, groundY(x, y) + (t.capital ? 2.6 : 1.3) + step * 0.15, wz);
-      sign.visible = true;
     }
-    for (const [id, held] of signs) if (!here.has(id)) held.sprite.visible = false;
+    for (const [id, held] of signs) held.standing = here.has(id);
+    showSigns();
+  }
+
+  // Every capital's card. The outposts' show once the view is close enough for them not to pile up.
+  function showSigns() {
+    const close = camera.position.distanceTo(controls.target) < size * 0.9;
+    for (const held of signs.values()) held.sprite.visible = held.standing && (held.capital || close);
   }
 
   function placeRing() {
@@ -512,12 +517,24 @@ export function createScene(container, { onPick, onHover, labelFor }) {
 
   // ---------- camera, light and the render loop ----------
 
+  const pullBack = () => Math.max(1, 1.3 / camera.aspect);
+
+  // How far out the view can go and where the fog starts, so the whole block fits any window shape.
+  function setReach() {
+    controls.maxDistance = size * 2.1 * pullBack();
+    scene.fog.near = controls.maxDistance;
+    scene.fog.far = controls.maxDistance * 2;
+    camera.far = scene.fog.far + size;
+    camera.updateProjectionMatrix();
+  }
+
   function frameCamera() {
-    // The block fills the view with its front edge and strata showing, seen from the table's edge.
-    // Further back in a narrow view, so the whole block fits whatever the scene's shape.
-    const back = Math.min(2.4, Math.max(1, 2.1 / camera.aspect));
-    camera.position.set(0, size * 0.95 * back, size * 1.24 * back);
-    controls.target.set(0, -4, size * 0.13);
+    // The whole block, seen from high enough that the land reads as a map, with the front edge and
+    // its strata still showing. Further back in a narrow view, so its full width fits.
+    const back = pullBack();
+    camera.position.set(0, size * 1.42 * back, size * 1.0 * back);
+    controls.target.set(0, -4, size * 0.03);
+    setReach();
     controls.update();
     sun.position.set(-size * 0.6, size * 1.1, size * 0.35);
     const reach = size * 0.75;
@@ -530,7 +547,10 @@ export function createScene(container, { onPick, onHover, labelFor }) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    if (world) {   // load() sets the reach when there is a block to fit
+      setReach();
+      controls.update();   // brings the view back inside the new limit, clear of the fog
+    }
     requestRender();
   }
 
@@ -557,6 +577,7 @@ export function createScene(container, { onPick, onHover, labelFor }) {
     if (world) {   // keep the view over the block
       controls.target.x = Math.max(-half, Math.min(half, controls.target.x));
       controls.target.z = Math.max(-half, Math.min(half, controls.target.z));
+      showSigns();
     }
     requestRender();
   });
@@ -564,16 +585,23 @@ export function createScene(container, { onPick, onHover, labelFor }) {
 
   // ---------- pointing at the land ----------
 
-  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3);
+  const ray = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  const seaTop = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_LEVEL);
   function tileUnder(event) {
     if (!world) return null;
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(pointer, camera);
-    const hit = ray.ray.intersectPlane(plane, new THREE.Vector3());
+    // The carved land, not a flat plane: a plane answers with the tile behind a hill.
+    const [hit] = ray.intersectObject(land);
     if (!hit) return null;
-    const x = Math.floor(hit.x + half), y = Math.floor(hit.z + half);
-    return x >= 0 && y >= 0 && x < size && y < size ? { x, y } : null;
+    if (hit.point.y < WATER_LEVEL) {   // seen through the water: the pointer is on its surface, nearer than the bed
+      const top = ray.ray.intersectPlane(seaTop, new THREE.Vector3());
+      const x = Math.floor(top.x + half), y = Math.floor(top.z + half);
+      return x >= 0 && y >= 0 && x < size && y < size ? { x, y } : null;
+    }
+    const tile = Math.floor(hit.faceIndex / 4);   // carve() gives each tile 4 triangles, row by row
+    return { x: tile % size, y: Math.floor(tile / size) };
   }
 
   let down = null;
@@ -581,8 +609,10 @@ export function createScene(container, { onPick, onHover, labelFor }) {
   renderer.domElement.addEventListener("pointerup", (e) => {
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) onPick(tileUnder(e));
     down = null;
+    onHover(tileUnder(e));
   });
-  renderer.domElement.addEventListener("pointermove", (e) => onHover(tileUnder(e)));
+  // Not while a button is held: turning the block needs no tile and testing the whole land takes about 2 ms.
+  renderer.domElement.addEventListener("pointermove", (e) => onHover(e.buttons ? null : tileUnder(e)));
   renderer.domElement.addEventListener("pointerleave", () => onHover(null));
 
   resize();
@@ -596,6 +626,10 @@ export function createScene(container, { onPick, onHover, labelFor }) {
       disposeOf(links);
       links = null;
       borders = null;
+      for (const p of pulses) disposeOf(p.mesh);
+      pulses = [];
+      frame = selected = null;   // the last run's, whose tiles may not exist on this map
+      ring.visible = false;
       world = nextWorld;
       size = world.size;
       half = size / 2;

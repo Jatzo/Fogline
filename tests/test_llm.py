@@ -9,7 +9,7 @@ from fogline import bots, engine, llm, run, worldgen
 from fogline.config import Config
 from fogline.state import state_hash
 from test_engine import _assert_conserved
-from test_runs import _civ_view
+from test_runs import STILL_SCOUTS, _civ_view
 
 CONFIG = Config()
 
@@ -18,17 +18,17 @@ def _rulers(state, adapter_for):
     return {civ: llm.make_ruler(adapter_for(civ), civ) for civ in sorted(state["civs"])}
 
 
-def _record(seed, ticks, inner=None, path=None):
-    state = worldgen.generate(CONFIG, seed)
-    recorder = llm.Recorder(inner or llm.MockAdapter(run.deciders_for(CONFIG, state)), path)
-    engine.run(CONFIG, state, ticks, deciders=_rulers(state, lambda civ: recorder))
+def _record(seed, ticks, inner=None, path=None, config=CONFIG):
+    state = worldgen.generate(config, seed)
+    recorder = llm.Recorder(inner or llm.MockAdapter(run.deciders_for(config, state)), path)
+    engine.run(config, state, ticks, deciders=_rulers(state, lambda civ: recorder))
     return state, recorder.rows
 
 
-def _replay(seed, ticks, rows, adapter_for=None):
-    state = worldgen.generate(CONFIG, seed)
+def _replay(seed, ticks, rows, adapter_for=None, config=CONFIG):
+    state = worldgen.generate(config, seed)
     replay = llm.ReplayAdapter(rows)
-    engine.run(CONFIG, state, ticks, deciders=_rulers(state, adapter_for or (lambda civ: replay)))
+    engine.run(config, state, ticks, deciders=_rulers(state, adapter_for or (lambda civ: replay)))
     return state
 
 
@@ -99,13 +99,14 @@ def test_unparseable_text_is_refused_and_the_reason_comes_back(tmp_path):
 
 
 def test_changing_one_civs_outputs_leaves_every_other_civ_untouched():
-    # Seed 3 to tick 100, as in the M6 isolation test: no contact, so nothing one civ does can
+    # Scouts that can't move, as in the M6 isolation test: no contact, so nothing one civ does can
     # reach another's observation. Ironhold answers differently; everyone else replays, and the
     # replay would fail loudly if any of their observations moved.
-    recorded, rows = _record(3, 100)
+    recorded, rows = _record(3, 100, config=STILL_SCOUTS)
+    assert not any(civ["met"] for civ in recorded["civs"].values())
     idle = llm.MockAdapter({"ironhold": bots.idle})
     replay = llm.ReplayAdapter(rows)
-    changed = _replay(3, 100, rows, lambda civ: idle if civ == "ironhold" else replay)
+    changed = _replay(3, 100, rows, lambda civ: idle if civ == "ironhold" else replay, config=STILL_SCOUTS)
     assert state_hash(_civ_view(changed, "ironhold")) != state_hash(_civ_view(recorded, "ironhold"))
     for civ_id in sorted(recorded["civs"]):
         if civ_id != "ironhold":

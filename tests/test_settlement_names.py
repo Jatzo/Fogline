@@ -22,7 +22,7 @@ def test_an_own_settlement_name_becomes_its_id_whatever_its_case():
 
 
 def test_ids_foreign_names_and_made_up_names_pass_through_unchanged():
-    for target in ("saltreach-0", "Thornwick", "Nowhere", "verdance-1"):
+    for target in ("saltreach-0", "Thornhollow", "Nowhere", "verdance-1"):
         assert llm.settlement_ids(_build(target), OWN) == _build(target)
 
 
