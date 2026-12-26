@@ -87,7 +87,9 @@ function placard([title, sub], capital) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   // A fixed size on screen, so a card can be read at any zoom; capitals a little larger.
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, sizeAttenuation: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false, depthTest: false,
+                                                           sizeAttenuation: false }));
+  sprite.renderOrder = 1;   // over the water, which is see-through too and would wash a far card out
   const tall = capital ? 0.026 : 0.014;   // a share of the screen's height
   sprite.scale.set((width / high) * tall, tall, 1);
   sprite.center.set(0.5, 0);
@@ -98,6 +100,7 @@ function placard([title, sub], capital) {
 class Parts {
   constructor(geometry, material, scene) {
     this.mesh = new THREE.InstancedMesh(geometry, material, MAX_PARTS);
+    this.mesh.frustumCulled = false;   // its bounds are worked out once, while it is still empty
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.count = 0;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -605,7 +608,7 @@ export function createScene(container, { onPick, onHover, labelFor }) {
   }
 
   let down = null;
-  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener("pointerdown", (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; });
   renderer.domElement.addEventListener("pointerup", (e) => {
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) onPick(tileUnder(e));
     down = null;

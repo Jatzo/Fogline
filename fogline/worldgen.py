@@ -48,7 +48,6 @@ class _Reroll(Exception):
 
 def generate(config: Config, seed: int) -> dict:
     """Build the tick-0 state for a seed, re-rolling deterministically until spacing holds."""
-    why = "capitals too close together"
     for attempt in range(config.worldgen_attempts):
         try:
             state = _build(config, seed, attempt)
@@ -58,6 +57,7 @@ def generate(config: Config, seed: int) -> dict:
         if _spacing_ok(config, state):
             sight.update(config, state, 0, seen_from=0)  # land round its towns, and any neighbour, known at turn 0
             return state
+        why = "capitals too close together"
     raise WorldgenError(f"seed {seed}: no world met the placement rules in {config.worldgen_attempts} attempts; "
                         f"last fault: {why}")
 

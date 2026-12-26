@@ -168,3 +168,13 @@ process starts.
 **The fix.** Those civs get a small spare forest (ADR 0016). My first version let the starting camp take whichever forest was nearer, so in 75 of 180 cases it sat on the spare one and left the main forest unworked. A review caught that before any live run. The camp now takes the spare only if there is no other.
 
 **Regression test.** In `tests/test_worldgen.py`: `test_every_civ_has_ground_for_each_kind_of_building_it_can_start_with` and `test_the_starting_lumber_camp_leaves_the_spare_forest_free`.
+
+## 2026-12-26: houses and trees vanished when I zoomed in on a town
+
+**What broke.** Zooming in on a town away from the middle of the map left its houses, trees and units undrawn, with only their shadows showing. On the first map the capitals stood nearer the middle, so it was easy to miss.
+
+**How I found it.** A review drove the viewer to Greenmere, on the south coast, and saw it. three.js works out an instanced mesh's bounds once, on the first draw. Mine were still empty then, so each mesh was skipped whenever the middle of the map was off screen.
+
+**The fix.** `frustumCulled = false` on every instanced mesh in `scene.js`.
+
+**Regression test.** None automated: CI has no WebGL, so nothing there can see what was drawn. I checked it by eye in the browser, zoomed in on Ironhold and Saltreach.

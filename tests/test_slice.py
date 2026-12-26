@@ -11,18 +11,8 @@ from fogline.state import state_hash
 CONFIG = dataclasses.replace(Config(), slice_pair=run.SLICE_PAIR)
 
 
-@pytest.mark.parametrize("seed", [1, 2, 3, 4, 5])
-def test_the_slice_pair_meets_within_eight_ticks_whatever_its_rulers_do(seed):
-    state = worldgen.generate(CONFIG, seed)
-    for _ in range(8):
-        if state["civs"]["verdance"]["met"]:
-            break
-        engine.tick(CONFIG, state)  # nobody decides anything
-    assert "saltreach" in state["civs"]["verdance"]["met"] and "verdance" in state["civs"]["saltreach"]["met"]
-
-
 @pytest.mark.parametrize("seed", range(1, 21))
-def test_the_slice_pair_starts_out_of_everyone_elses_sight(seed):
+def test_the_slice_pair_meets_at_setup_and_meets_nobody_else(seed):
     state = worldgen.generate(CONFIG, seed)
     met = {civ: set(c["met"]) for civ, c in state["civs"].items() if c["met"]}
     assert met == {"verdance": {"saltreach"}, "saltreach": {"verdance"}}
@@ -58,8 +48,8 @@ def test_contact_in_a_tick_is_first_seen_by_the_next_turn_and_at_setup_by_turn_z
     assert state["civs"]["verdance"]["met"]["saltreach"] == 1
     assert state["civs"]["verdance"]["first_contact_turn"] == 2 == state["civs"]["saltreach"]["first_contact_turn"]
     sliced = worldgen.generate(CONFIG, 1)
-    if sliced["civs"]["verdance"]["met"]:  # neighbours in sight at setup
-        assert sliced["civs"]["verdance"]["first_contact_turn"] == 0
+    assert sliced["civs"]["verdance"]["met"] == {"saltreach": 0}  # in sight at setup
+    assert sliced["civs"]["verdance"]["first_contact_turn"] == 0
 
 
 def test_a_mock_slice_trades_talks_and_replays_to_the_same_world(tmp_path):
